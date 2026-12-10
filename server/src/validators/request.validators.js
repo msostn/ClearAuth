@@ -1,0 +1,74 @@
+const { z } = require('zod');
+const { objectId } = require('./common');
+const { STATUSES, URGENCY, DENIAL_REASONS } = require('../domain/constants');
+const { SERVICES } = require('../domain/serviceCatalog');
+
+const serviceCode = z.enum(SERVICES.map((s) => s.code));
+const evidenceItem = z.object({
+  key: z.string().trim().min(1),
+  note: z.string().trim().min(3, 'Evidence note is too short').max(2000),
+});
+
+const createRequestBody = z
+  .object({
+    patientId: objectId,
+    serviceCode,
+    urgency: z.enum(Object.values(URGENCY)).default(URGENCY.STANDARD),
+    diagnosis: z.string().trim().max(200).optional(),
+    justification: z.string().trim().max(5000).optional(),
+    evidence: z.array(evidenceItem).max(20).optional(),
+  })
+  .strict();
+
+// Draft edits: any subset of the create fields.
+const updateDraftBody = createRequestBody.partial().strict();
+
+const listQuery = z
+  .object({
+    status: z.enum(Object.values(STATUSES)).optional(),
+    overdue: z.enum(['true', 'false']).optional(),
+    queue: z.enum(['unclaimed', 'mine', 'p2p']).optional(), // reviewer only
+    page: z.coerce.number().int().min(1).default(1),
+    limit: z.coerce.number().int().min(1).max(100).default(20),
+  })
+  .strict();
+
+const decisionBody = z.discriminatedUnion('outcome', [
+  z.object({ outcome: z.literal('approve'), notes: z.string().trim().max(2000).optional() }),
+  z.object({
+    outcome: z.literal('deny'),
+    reasonCode: z.enum(Object.keys(DENIAL_REASONS)),
+    criteria: z.string().trim().min(5, 'Cite the criteria used').max(500),
+    notes: z.string().trim().min(5, 'Explain the denial').max(2000),
+  }),
+  z.object({
+    outcome: z.literal('request_info'),
+    message: z.string().trim().min(5, 'Say what information is needed').max(2000),
+  }),
+]);
+
+const respondBody = z
+  .object({
+    message: z.string().trim().min(5).max(2000),
+    evidence: z.array(evidenceItem).max(20).optional(),
+  })
+  .strict();
+
+const p2pRequestBody = z.object({ reason: z.string().trim().min(5).max(2000) }).strict();
+
+const p2pOutcomeBody = z
+  .object({
+    outcome: z.enum(['overturned', 'upheld']),
+    notes: z.string().trim().min(5).max(2000),
+  })
+  .strict();
+
+module.exports = {
+  createRequestBody,
+  updateDraftBody,
+  listQuery,
+  decisionBody,
+  respondBody,
+  p2pRequestBody,
+  p2pOutcomeBody,
+};
