@@ -21,10 +21,10 @@ Prior authorization (PA) and peer-to-peer (P2P) review for US Medicare Advantage
 
 | Layer | Tools |
 | --- | --- |
-| Frontend | React 18, Vite, React Router, Tailwind CSS, Axios |
-| Backend | Node.js, Express, Zod validation, JWT auth, node-cron |
-| Database | MongoDB with Mongoose |
-| Testing | Jest, Supertest, mongodb-memory-server, Vitest, Testing Library |
+| Frontend | React 18, Vite 8, React Router 7, Tailwind CSS 4, Axios |
+| Backend | Node.js, Express, Zod 4 validation, JWT auth, node-cron |
+| Database | MongoDB with Mongoose 9 |
+| Testing | Vitest, Supertest, mongodb-memory-server, Testing Library |
 
 ## Architecture
 
@@ -68,7 +68,7 @@ Open http://localhost:5173 and use a demo account button on the login page.
 ## Tests
 
 ```bash
-npm test            # server (Jest) then client (Vitest)
+npm test            # server then client, both on Vitest
 ```
 
 The server tests start an in-memory MongoDB, so no database is needed to run them.
