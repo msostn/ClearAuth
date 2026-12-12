@@ -1,6 +1,6 @@
 const { z } = require('zod');
 const { objectId } = require('./common');
-const { STATUSES, URGENCY, DENIAL_REASONS } = require('../domain/constants');
+const { STATUSES, URGENCY, DENIAL_REASONS, SPECIALTIES } = require('../domain/constants');
 const { SERVICES } = require('../domain/serviceCatalog');
 
 const serviceCode = z.enum(SERVICES.map((s) => s.code));
@@ -28,6 +28,7 @@ const listQuery = z
     status: z.enum(Object.values(STATUSES)).optional(),
     overdue: z.enum(['true', 'false']).optional(),
     queue: z.enum(['unclaimed', 'mine', 'p2p']).optional(), // reviewer only
+    specialty: z.enum(SPECIALTIES).optional(),
     page: z.coerce.number().int().min(1).default(1),
     limit: z.coerce.number().int().min(1).max(100).default(20),
   })

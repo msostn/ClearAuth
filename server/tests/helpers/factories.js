@@ -31,4 +31,22 @@ async function createUser(role, overrides = {}) {
 
 const authHeader = (user) => ({ Authorization: `Bearer ${signToken(user)}` });
 
-module.exports = { PASSWORD, createHospital, createUser, authHeader };
+/**
+ * Inserts a request directly (bypassing the API), for tests that need a given starting state.
+ * Pass `doctor` / `patient` users to control ownership; anything else overrides fields.
+ */
+async function createRequestDoc({ doctor, patient, ...fields } = {}) {
+  const PriorAuthRequest = require('../../src/models/PriorAuthRequest');
+  const owner = doctor || (await createUser(ROLES.DOCTOR));
+  const person = patient || (await createUser(ROLES.PATIENT));
+  return PriorAuthRequest.create({
+    patient: person._id,
+    doctor: owner._id,
+    hospital: owner.hospital,
+    serviceCode: 'MRI_LUMBAR',
+    specialty: 'Orthopedics',
+    ...fields,
+  });
+}
+
+module.exports = { PASSWORD, createHospital, createUser, authHeader, createRequestDoc };

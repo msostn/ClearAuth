@@ -9,30 +9,30 @@ const list = asyncHandler(async (req, res) => {
 
 const create = asyncHandler(async (req, res) => {
   const request = await service.createDraft(req.user, req.body);
-  res.status(201).json({ request: service.toView(req.user, request) });
+  res.status(201).json({ request: await service.toView(req.user, request) });
 });
 
 const getOne = asyncHandler(async (req, res) => {
   const request = await service.getRequestForUser(req.user, req.params.id);
-  res.json({ request: service.toView(req.user, request) });
+  res.json({ request: await service.toView(req.user, request) });
 });
 
 const updateDraft = asyncHandler(async (req, res) => {
   const request = await service.updateDraft(req.user, req.params.id, req.body);
-  res.json({ request: service.toView(req.user, request) });
+  res.json({ request: await service.toView(req.user, request) });
 });
 
 const submit = asyncHandler(async (req, res) => {
   const key = req.get('Idempotency-Key');
   const request = await service.submit(req.user, req.params.id, key);
-  res.json({ request: service.toView(req.user, request) });
+  res.json({ request: await service.toView(req.user, request) });
 });
 
 // Builds a handler for actions shaped (user, id, body) -> request.
 const action = (fn) =>
   asyncHandler(async (req, res) => {
     const request = await fn(req.user, req.params.id, req.body);
-    res.json({ request: service.toView(req.user, request) });
+    res.json({ request: await service.toView(req.user, request) });
   });
 
 const events = asyncHandler(async (req, res) => {

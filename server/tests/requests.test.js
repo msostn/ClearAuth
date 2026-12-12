@@ -82,7 +82,6 @@ describe('audit events', () => {
 
 // ---- To implement (PRD: Testing and known limitations) ----
 describe('workflow (TODO)', () => {
-  test.todo('POST /requests creates a DRAFT and writes a create event');
   test.todo('submit with a missing evidence item returns 400 MISSING_EVIDENCE listing it');
   test.todo('submit sets dueAt to +72h for urgent and +7d for standard');
   test.todo('the same Idempotency-Key twice creates one Submitted event');
@@ -92,6 +91,4 @@ describe('workflow (TODO)', () => {
   test.todo('two parallel decisions: one 200, one 409 STATUS_CONFLICT');
   test.todo('approving a DRAFT returns 409 INVALID_TRANSITION');
   test.todo('every transition writes exactly one event');
-  test.todo('patient view contains no decision notes or evidence notes');
-  test.todo('reviewer queue=unclaimed lists SUBMITTED, overdue first then by dueAt');
 });
