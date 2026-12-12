@@ -127,16 +127,6 @@ Demo data from `npm run seed`, captured at 1440×900.
 
 ## AI development experience (Code0)
 
-### How I used AI
-
-- **Code0 (VS Code extension)** for understanding, review and testing: tracing how a request moves through the
-  code, reviewing services for bugs, explaining failures, and finding missing tests. Every answer was checked
-  against the code, the tests or the library's documentation before I acted on it.
-- **Claude Code** as a pair programmer for implementation, phase by phase, with a test run and a check in the
-  browser after each phase.
-- **What I did not delegate:** deciding what the workflow should be, accepting or rejecting each suggestion, and
-  checking each claim. Several AI answers were wrong (below); several suggested fixes were rejected.
-
 **How I checked AI output:** read the code it cited; ran the tests; for important tests, broke the code on
 purpose to make sure the test fails ([docs/testing.md](docs/testing.md#do-the-tests-actually-catch-bugs)); checked
 library claims against official docs; used `git status`/`git diff` after any AI edit.
