@@ -132,6 +132,11 @@ Demo data from `npm run seed`, captured at 1440×900.
 
 ## AI development experience (Code0)
 
+**How I used Code0:** throughout development, to understand unfamiliar code paths, review services for bugs and
+security problems, explain failures that the tests did not catch, and find missing tests. It was most useful as a
+second reviewer: it found real issues, and it was also wrong several times, which is why every answer was checked
+before I acted on it.
+
 **How I checked AI output:** read the code it cited; ran the tests; for important tests, broke the code on
 purpose to make sure the test fails ([docs/testing.md](docs/testing.md#do-the-tests-actually-catch-bugs)); checked
 library claims against official docs; used `git status`/`git diff` after any AI edit.
