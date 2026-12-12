@@ -29,10 +29,6 @@ class ApiError extends Error {
   static conflict(code, message, details) {
     return new ApiError(409, code, message, details);
   }
-
-  static notImplemented(feature) {
-    return new ApiError(501, 'NOT_IMPLEMENTED', `Not implemented yet: ${feature}`);
-  }
 }
 
 module.exports = ApiError;

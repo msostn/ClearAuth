@@ -28,6 +28,8 @@ Be exact: if Code0 got something wrong, say so and say how you caught it. That s
 | 7 | 2 | Review submit for idempotency edge cases | Testing / code review | Finding accurate; rejected the proposed fix and locked the behaviour with a test |
 | 8 | 4 | Explain how the action panel picks buttons and handles a 409 | Application understanding | Accurate; its one flag judged correct but needing no change |
 | 9 | 4 | Explain why hints sit outside a `<label>` | Component development | Accurate; found a gap it missed and fixed it |
+| 10 | 5 | Find error cases `errors.test.js` misses | Testing | Half right: 2 of 4 gaps were already tested elsewhere; 2 real gaps closed, dead code removed |
+| 11 | 5 | Explain why the rate-limit test has its own file | Testing | Accurate, and it corrected its own earlier wrong claim |
 
 Types the email names: application understanding, component development, API creation, database integration,
 debugging, refactoring, testing.
@@ -228,6 +230,41 @@ debugging, refactoring, testing.
     before submitting showed field errors with no banner, so a screen-reader user heard nothing. The form now
     also shows "Fix the N highlighted fields before continuing." in the alert banner, and the form test checks it.
 - **Outcome:** Explanation accepted; one accessibility fix and a test assertion added.
+
+## 10. Find error cases the error-handling tests miss
+
+- **Phase:** 5 — testing
+- **Task:** Check the new `server/tests/errors.test.js` for missing cases.
+- **Prompt:** "Review server/tests/errors.test.js: are there error cases it misses?"
+- **What Code0 produced:** Four gaps: a malformed `:id`, the unknown-route 404, the duplicate-key → 409
+  `DUPLICATE` mapping, and the Mongoose `ValidationError` → 400 mapping. It noted that `ApiError.notImplemented`
+  is now dead code. It also wrote a temporary test (I approved the file) to see what the rate limiter really
+  returns, found its guess that the limiter broke the error shape was wrong, and deleted the file.
+- **What I verified or changed:**
+  - **Two of the four gaps were wrong.** The malformed id is tested in `requests.test.js:54` and the unknown
+    route in `auth.test.js:75`. Code0 looked only inside `errors.test.js` for the first, and read
+    `auth.test.js` but still missed the second.
+  - **Two were real**, plus a third it rated low: the duplicate-key, Mongoose-validation and cast-error branches
+    of the error middleware had no test. No route reaches them today, so a test forces each error through a
+    mocked service and checks the exact response. Breaking the duplicate-key mapping makes its test fail.
+  - Checked that `notImplemented` has no callers, and removed it.
+  - Checked that the temporary test file is gone (`ls server/tests`, `git status`).
+- **Outcome:** 3 new tests, one dead helper removed. A reminder that "not in this file" is not the same as
+  "not tested".
+
+## 11. Explain why the rate-limit test is in its own file
+
+- **Phase:** 5
+- **Task:** Understand bug 12 and the test that guards it.
+- **Prompt:** "Why is the rate-limit test in its own file?"
+- **What Code0 produced:** The limiter is created once when the routes module loads, so its counter is shared
+  by every test in a file. Vitest loads modules fresh for each test file. `errors.test.js` already sends two
+  logins (bad JSON, injection attempt), which would use up part of the 50-attempt budget. In its own file the
+  count starts at zero. It also admitted that its previous answer had wrongly said the limiter was untested,
+  because it never searched for this file.
+- **What I verified or changed:** Checked against `routes/index.js` and both test files; correct. I hit exactly
+  this while writing the test: inside `errors.test.js` the 50th attempt already got 429.
+- **Outcome:** Explanation accepted; no change.
 
 ---
 

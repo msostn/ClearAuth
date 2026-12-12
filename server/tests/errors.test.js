@@ -101,6 +101,32 @@ describe('unexpected errors', () => {
   });
 });
 
+// No route reaches these branches today: Zod checks input before Mongoose sees it, and no endpoint
+// inserts a unique value a client controls. They are forced through a mocked service so the mapping
+// is still proven if a future route does reach them (Code0 log entry 10).
+describe('database errors mapped by the error middleware', () => {
+  const mongoose = require('mongoose');
+  const validationError = () => {
+    const err = new mongoose.Error.ValidationError();
+    err.addError('urgency', new mongoose.Error.ValidatorError({ path: 'urgency', message: 'Invalid urgency' }));
+    return err;
+  };
+  const duplicate = Object.assign(new Error('E11000 duplicate key'), { code: 11000, keyValue: { requestNo: 'PA-1' } });
+  const castError = new mongoose.Error.CastError('ObjectId', 'nope', '_id');
+
+  it.each([
+    ['Mongoose validation', validationError(), 400, { code: 'VALIDATION_ERROR', message: 'Data validation failed', details: [{ field: 'urgency', message: 'Invalid urgency' }] }],
+    ['duplicate key', duplicate, 409, { code: 'DUPLICATE', message: 'A record with this value already exists', details: { requestNo: 'PA-1' } }],
+    ['cast error', castError, 404, { code: 'NOT_FOUND', message: expect.any(String) }],
+  ])('%s becomes the standard error shape', async (_name, thrown, status, error) => {
+    const doctor = await createUser(ROLES.DOCTOR);
+    vi.spyOn(requestService, 'listRequests').mockRejectedValue(thrown);
+    const res = await request(app).get('/api/requests').set(authHeader(doctor));
+    expect(res.status).toBe(status);
+    expect(res.body).toEqual({ error });
+  });
+});
+
 describe('security headers and limits', () => {
   it('sets helmet security headers', async () => {
     const res = await request(app).get('/api/health');

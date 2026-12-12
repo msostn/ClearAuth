@@ -71,7 +71,7 @@ Open http://localhost:5173 and use a demo account button on the login page.
 npm test            # server then client, both on Vitest
 ```
 
-The server tests start an in-memory MongoDB, so no database is needed to run them. 100 server and 23 client
+The server tests start an in-memory MongoDB, so no database is needed to run them. 103 server and 23 client
 tests; [docs/testing.md](docs/testing.md) lists what they cover, the manual end-to-end run, and which tests were
 checked by breaking the code on purpose.
 

@@ -6,13 +6,13 @@ How ClearAuth was tested, what the tests cover, and what they do not.
 
 ```bash
 npm test                 # server then client
-cd server && npm test    # 100 tests, starts an in-memory MongoDB (no database needed)
+cd server && npm test    # 103 tests, starts an in-memory MongoDB (no database needed)
 cd client && npm test    # 23 tests, jsdom
 ```
 
 ## What the automated tests cover
 
-### Server (Vitest + Supertest + mongodb-memory-server), 100 tests
+### Server (Vitest + Supertest + mongodb-memory-server), 103 tests
 
 | File | What it proves |
 | --- | --- |
@@ -22,7 +22,7 @@ cd client && npm test    # 23 tests, jsdom
 | `workflow.test.js` | Every workflow action: submit (evidence gate, idempotency keys, races), claim races, decisions (specialty, assignment, races), information requests, peer-to-peer, withdraw, and one test that walks the full path and checks one event per transition. |
 | `requests.test.js` | Scoping across hospitals, malformed ids, the overdue job, events cannot be edited. |
 | `dashboard.test.js` | Every dashboard number from known data, empty hospitals (zeros, not NaN), the Overdue tile matches its list, the doctors table, and the demo seed. |
-| `errors.test.js` | Malformed JSON, oversized bodies, NoSQL-injection-shaped input, unknown query parameters, forged/unsigned/expired tokens, deleted users, a token that claims the wrong role, 500s that hide internals, security headers, and readable validation messages. |
+| `errors.test.js` | Malformed JSON, oversized bodies, NoSQL-injection-shaped input, unknown query parameters, forged/unsigned/expired tokens, deleted users, a token that claims the wrong role, 500s that hide internals, database errors mapped to the standard shape, security headers, and readable validation messages. |
 | `rate-limit.test.js` | The 51st login attempt in 15 minutes gets 429, even with the right password. |
 
 ### Client (Vitest + Testing Library), 23 tests
@@ -48,6 +48,7 @@ the code on purpose, confirmed the test failed, and restored the code:
 | Patient P2P redaction | Removed the redaction line | Test fails |
 | Readable validation messages | Old validators | All 5 cases fail |
 | No preselected decision | Old action panel | Both tests fail |
+| Duplicate-key mapping | Disabled the `11000` branch | Test fails |
 
 ## Manual end-to-end run
 
