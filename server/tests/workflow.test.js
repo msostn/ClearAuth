@@ -1,4 +1,4 @@
-// Phase 2: the workflow actions (submit, claim, decide, respond, P2P, withdraw, appeal).
+// The workflow actions (submit, claim, decide, respond, P2P, withdraw, appeal).
 const db = require('./helpers/testDb');
 const request = require('supertest');
 const createApp = require('../src/app');

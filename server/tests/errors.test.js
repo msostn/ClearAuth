@@ -1,4 +1,4 @@
-// Phase 5: error handling at the edges. Every failure must come back in the one error shape
+// Error handling at the edges. Every failure must come back in the one error shape
 // { error: { code, message, details? } } with the right status, and never leak internals.
 const jwt = require('jsonwebtoken');
 const db = require('./helpers/testDb');

@@ -1,4 +1,4 @@
-// Phase 3: hospital dashboard, doctors list, and the demo seed data.
+// Hospital dashboard, doctors list, and the demo seed data.
 const db = require('./helpers/testDb');
 const request = require('supertest');
 const createApp = require('../src/app');

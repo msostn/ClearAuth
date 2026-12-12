@@ -1,4 +1,4 @@
-// Phase 1: creating and editing drafts, role-scoped lists, role-shaped views, and the timeline.
+// Creating and editing drafts, role-scoped lists, role-shaped views, and the timeline.
 const db = require('./helpers/testDb');
 const request = require('supertest');
 const createApp = require('../src/app');
@@ -383,7 +383,7 @@ describe('GET /api/requests/:id/events (timeline)', () => {
   });
 });
 
-// Phase 5: the four gaps Code0 listed in log entry 4.
+// The four gaps Code0 listed in docs/code0-log.md, entry 4.
 describe('gaps from Code0 log entry 4', () => {
   it('a draft’s patient can be changed, but only to a real patient', async () => {
     const doctor = await createUser(ROLES.DOCTOR);

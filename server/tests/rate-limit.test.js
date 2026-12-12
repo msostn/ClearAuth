@@ -1,4 +1,4 @@
-// Phase 5: login rate limiting. In its own file because the limiter's counter lives in the routes
+// Login rate limiting. In its own file because the limiter's counter lives in the routes
 // module, and Vitest gives each test file fresh modules: no other test's logins count here.
 const db = require('./helpers/testDb');
 const request = require('supertest');

@@ -1,5 +1,4 @@
 // All server calls live here, one function per endpoint. Components never call axios directly.
-// Names match the Figma Make prompt's mock API so generated UI can be swapped onto the real backend.
 import { http } from './client';
 
 const data = (promise) => promise.then((res) => res.data);
