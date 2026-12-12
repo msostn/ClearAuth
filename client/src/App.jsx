@@ -31,6 +31,7 @@ export default function App() {
           <Route element={<ProtectedRoute roles={[ROLES.DOCTOR]} />}>
             <Route path="/doctor/requests" element={<MyRequestsPage />} />
             <Route path="/doctor/requests/new" element={<NewRequestPage />} />
+            <Route path="/doctor/requests/:id/edit" element={<NewRequestPage />} />
           </Route>
 
           <Route element={<ProtectedRoute roles={[ROLES.REVIEWER]} />}>

@@ -106,6 +106,20 @@ describe('GET /api/dashboard/hospital', () => {
   });
 });
 
+it('the Overdue count matches the overdue=true list (requests decided late are not overdue)', async () => {
+  const hospital = await createHospital();
+  const admin = await createUser(ROLES.HOSPITAL_ADMIN, { hospital: hospital._id });
+  const doctor = await createUser(ROLES.DOCTOR, { hospital: hospital._id });
+  const open = await submitted(doctor, { dueInHours: -5, overdue: true });
+  await submitted(doctor, { status: S.APPROVED, dueInHours: -50, overdue: true }); // decided late
+
+  const { totals } = (await get(admin, '/api/dashboard/hospital')).body;
+  const list = (await get(admin, '/api/requests?overdue=true')).body;
+  expect(totals.overdue).toBe(1);
+  expect(list.total).toBe(1);
+  expect(list.items[0]._id).toBe(String(open._id));
+});
+
 describe('GET /api/hospital/doctors', () => {
   it('lists the hospital’s doctors with their counts, including doctors with none', async () => {
     const hospital = await createHospital();

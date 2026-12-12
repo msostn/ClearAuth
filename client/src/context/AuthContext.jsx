@@ -6,18 +6,28 @@ const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  // 'loading' while we check a saved token on first load, then 'ready'.
+  // 'loading' while we check a saved token, 'ready' after, or 'offline' if the server could not be
+  // reached (the token is kept, so the user is not logged out by a network blip).
   const [status, setStatus] = useState(tokenStore.get() ? 'loading' : 'ready');
 
   // Restore the session from a saved token.
-  useEffect(() => {
+  const restore = useCallback(() => {
     if (!tokenStore.get()) return;
+    setStatus('loading');
     api
       .getMe()
-      .then(({ user: me }) => setUser(me))
-      .catch(() => tokenStore.clear())
-      .finally(() => setStatus('ready'));
+      .then(({ user: me }) => {
+        setUser(me);
+        setStatus('ready');
+      })
+      .catch((err) => {
+        // Only an invalid or expired token ends the session (the API client already cleared it).
+        // Anything else (server down, 502 while restarting) keeps the token so a retry can succeed.
+        setStatus(err.status === 401 ? 'ready' : 'offline');
+      });
   }, []);
+
+  useEffect(restore, [restore]);
 
   // The API client fires this on any 401.
   useEffect(() => {
@@ -38,7 +48,7 @@ export function AuthProvider({ children }) {
     setUser(null);
   }, []);
 
-  const value = useMemo(() => ({ user, status, login, logout }), [user, status, login, logout]);
+  const value = useMemo(() => ({ user, status, login, logout, retry: restore }), [user, status, login, logout, restore]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

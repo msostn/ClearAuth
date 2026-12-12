@@ -3,12 +3,10 @@
 const PriorAuthRequest = require('../models/PriorAuthRequest');
 const Hospital = require('../models/Hospital');
 const User = require('../models/User');
-const { ROLES, STATUSES: S, CLOCK_RUNNING_STATUSES, DENIAL_REASONS } = require('../domain/constants');
+const { ROLES, STATUSES: S, CLOCK_RUNNING_STATUSES, OPEN_STATUSES: OPEN, DENIAL_REASONS } = require('../domain/constants');
 
 const HOUR_MS = 60 * 60 * 1000;
 
-// Waiting on someone: the plan (SUBMITTED, IN_REVIEW, P2P_REQUESTED) or the doctor (PENDING_INFO).
-const OPEN = [S.SUBMITTED, S.IN_REVIEW, S.PENDING_INFO, S.P2P_REQUESTED];
 // Where the request ended up refused. APPROVED includes denials overturned at peer-to-peer.
 const REFUSED = [S.DENIED, S.DENIAL_UPHELD, S.APPEAL_FILED];
 

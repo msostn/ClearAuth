@@ -8,7 +8,7 @@ const Event = require('../models/Event');
 // the factories, so without this line they pass while the real server returns 500.
 require('../models/Hospital');
 const ApiError = require('../utils/ApiError');
-const { ROLES, STATUSES } = require('../domain/constants');
+const { ROLES, STATUSES, OPEN_STATUSES } = require('../domain/constants');
 const { getService } = require('../domain/serviceCatalog');
 const { availableActions, assertTransition } = require('../domain/transitions');
 const { computeDueAt } = require('../domain/deadlines');
@@ -116,7 +116,12 @@ async function listRequests(user, query) {
   const filter = { ...scopeFilter(user) };
 
   if (query.status) filter.status = query.status;
-  if (query.overdue) filter.overdue = query.overdue === 'true';
+  // overdue=true: open and past the deadline (matches the dashboard's Overdue count).
+  if (query.overdue === 'true') {
+    filter.overdue = true;
+    if (!query.status) filter.status = { $in: OPEN_STATUSES };
+  }
+  if (query.overdue === 'false') filter.overdue = false;
   if (query.specialty) filter.specialty = query.specialty;
 
   if (query.queue) {
@@ -149,14 +154,21 @@ async function listRequests(user, query) {
   };
 }
 
-/** Events for a request the user can see, newest first. Patients do not get event details. */
+/**
+ * Events for a request the user can see, newest first. Patients do not get event details, and
+ * reviewer actions show as "Your health plan" (patients never see which reviewer handled it).
+ */
 async function listEvents(user, id) {
   await getRequestForUser(user, id); // scope check: 404 if not visible
   const events = await Event.find({ request: id })
     .sort({ at: -1, _id: -1 })
     .populate('actor', 'name role specialty')
     .lean();
-  return user.role === ROLES.PATIENT ? events.map(({ meta, ...rest }) => rest) : events;
+  if (user.role !== ROLES.PATIENT) return events;
+  return events.map(({ meta, actor, ...rest }) => ({
+    ...rest,
+    actor: rest.role === ROLES.REVIEWER ? { name: 'Your health plan' } : actor,
+  }));
 }
 
 // ---------------------------------------------------------------------------

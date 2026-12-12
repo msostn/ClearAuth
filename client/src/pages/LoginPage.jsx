@@ -27,7 +27,12 @@ export default function LoginPage() {
     setBusy(true);
     try {
       const me = await login(email, password);
-      navigate(location.state?.from?.pathname || ROLE_HOME[me.role], { replace: true });
+      // Return to the page that asked for a login, but only if this role can open it: a different
+      // person signing in after an expired session must not land on someone else's page.
+      const from = location.state?.from?.pathname;
+      const home = ROLE_HOME[me.role];
+      const allowed = from && (from.startsWith(home.split('/').slice(0, 2).join('/')) || from.startsWith('/requests/'));
+      navigate(allowed ? from : home, { replace: true });
     } catch (err) {
       setError(err.message);
     } finally {

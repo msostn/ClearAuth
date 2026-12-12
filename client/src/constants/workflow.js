@@ -35,3 +35,38 @@ export const STATUS_META = {
   APPEAL_FILED: { label: 'Appeal filed', patientLabel: 'Appeal in progress', className: 'bg-orange-100 text-orange-800' },
   WITHDRAWN: { label: 'Withdrawn', patientLabel: 'Withdrawn', className: 'bg-white text-slate-500 ring-1 ring-slate-300' },
 };
+
+// Statuses where the plan owes a decision and the deadline clock is running (mirrors the server).
+export const CLOCK_RUNNING_STATUSES = ['SUBMITTED', 'IN_REVIEW'];
+export const OPEN_STATUSES = ['SUBMITTED', 'IN_REVIEW', 'PENDING_INFO', 'P2P_REQUESTED'];
+
+export const URGENCY_LABELS = { standard: 'Standard (7 days)', urgent: 'Urgent (72 hours)' };
+
+// Timeline wording for each event action.
+export const EVENT_LABELS = {
+  create: 'Draft created',
+  submit: 'Submitted to the plan',
+  claim: 'Review started',
+  approve: 'Approved',
+  deny: 'Denied',
+  requestInfo: 'More information requested',
+  respond: 'Information sent',
+  requestP2P: 'Peer-to-peer review requested',
+  p2pOverturn: 'Overturned at peer-to-peer',
+  p2pUphold: 'Denial upheld at peer-to-peer',
+  withdraw: 'Withdrawn',
+  appeal: 'Appeal filed',
+};
+
+// Plain-language explanation for patients, one per status.
+export const PATIENT_EXPLANATIONS = {
+  SUBMITTED: 'Your doctor sent this request to your health plan. The plan must decide by the date shown.',
+  IN_REVIEW: 'A clinician at your health plan is reviewing the request now.',
+  PENDING_INFO: 'Your plan asked your doctor for more details. Your doctor’s office is handling it.',
+  APPROVED: 'Your plan approved this service. Your care team will schedule it with you.',
+  DENIED: 'Your plan did not approve this yet. Your doctor can ask to discuss it with a reviewer.',
+  P2P_REQUESTED: 'Your doctor asked to discuss the decision directly with a reviewer of the same specialty.',
+  DENIAL_UPHELD: 'After discussing it with your doctor, the plan kept its decision. You can appeal.',
+  APPEAL_FILED: 'An appeal was filed. Your plan will send you a written decision.',
+  WITHDRAWN: 'Your doctor withdrew this request. No decision will be made.',
+};

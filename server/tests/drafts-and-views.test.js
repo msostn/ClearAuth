@@ -364,6 +364,17 @@ describe('GET /api/requests/:id/events (timeline)', () => {
     expect(res.body.events[0].meta).toBeUndefined();
   });
 
+  it('shows reviewer actions to patients as "Your health plan", not the reviewer’s name', async () => {
+    const patient = await createUser(ROLES.PATIENT);
+    const reviewer = await createUser(ROLES.REVIEWER, { name: 'Dr. Hidden Reviewer' });
+    const pa = await createRequestDoc({ patient, status: STATUSES.IN_REVIEW, submittedAt: new Date(), dueAt: new Date() });
+    await Event.create({ request: pa._id, actor: reviewer._id, role: reviewer.role, action: 'claim' });
+
+    const res = await api(patient).get(`/api/requests/${pa._id}/events`);
+    expect(res.body.events[0].actor).toEqual({ name: 'Your health plan' });
+    expect(JSON.stringify(res.body)).not.toContain('Dr. Hidden Reviewer');
+  });
+
   it('returns 404 for a request outside the user’s scope', async () => {
     const pa = await createRequestDoc();
     const otherDoctor = await createUser(ROLES.DOCTOR);

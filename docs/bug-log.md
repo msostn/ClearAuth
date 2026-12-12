@@ -11,6 +11,10 @@ The README's "Testing and debugging" section summarises this file.
 | 4 | 1 | Hospital admins could open other doctors' unsubmitted drafts | Code0 review | `drafts-and-views.test.js` (scoping test) |
 | 5 | 1 | A random `requestNo` collision would return a confusing 409 | Code0 review | `drafts-and-views.test.js` (collision retry) |
 | 6 | 2 | Editing a draft silently reset an urgent request to standard | Manual smoke test | `drafts-and-views.test.js` (keeps urgency) |
+| 7 | 4 | Dashboard "Overdue" said 2 but its link listed 3 | Browser check | `dashboard.test.js` (overdue count matches list) |
+| 8 | 4 | Field hints were read as part of the field's name | Client test | `ActionPanel.test.jsx` (fields found by label) |
+| 9 | 4 | A 502 while the server restarted logged the user out | Browser check | `AuthContext.test.jsx` (keeps the token) |
+| 10 | 4 | Patients could see the reviewer's name in the timeline | Browser check | `drafts-and-views.test.js` (Your health plan) |
 
 ## 1. Unknown routes returned 401
 
@@ -58,3 +62,32 @@ The README's "Testing and debugging" section summarises this file.
   so a PATCH that did not mention `urgency` was parsed as `urgency: 'standard'`.
 - **Fix:** the edit validator is built from the plain field list, with no defaults. The regression test fails on
   the old validator and passes on the new one.
+
+## 7. Overdue count and overdue list disagreed
+
+- **Symptom:** the dashboard's Overdue tile showed 2; clicking it listed 3.
+- **Cause:** the tile counted open requests past their deadline, but the list filter `overdue=true` also matched
+  requests decided late, which keep `overdue: true` as a record.
+- **Fix:** one definition in `constants.js` (`OPEN_STATUSES`), used by both: overdue means open and past the
+  deadline. Requests decided late are reported separately as "Decided late".
+
+## 8. Hints inside labels
+
+- **Symptom:** client tests could not find "Criteria applied" by its label.
+- **Cause:** the `Field` component put the hint text inside the `<label>`, so the field's accessible name was
+  "Criteria applied The policy or guideline used…". Screen readers would read all of it as the name.
+- **Fix:** the hint and error now sit outside the label and are linked with `aria-describedby`.
+
+## 9. Network error logged users out
+
+- **Symptom:** reloading a page while the API was restarting sent the user to the login page.
+- **Cause:** on page load the app checks the saved token with `/auth/me`, and deleted the token on any failure,
+  including a 502.
+- **Fix:** only a 401 ends the session. Other failures show "Cannot reach the ClearAuth server" with a retry
+  button, and the user stays signed in.
+
+## 10. Reviewer names visible to patients
+
+- **Symptom:** a patient's timeline showed "Dr. Alan Brooks · Plan reviewer", although the request view hides the
+  assigned reviewer from patients.
+- **Fix:** for patients, the events API shows reviewer actions as "Your health plan".

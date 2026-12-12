@@ -48,7 +48,7 @@ const decisionBody = z.discriminatedUnion('outcome', [
   z.object({ outcome: z.literal('approve'), notes: z.string().trim().max(2000).optional() }),
   z.object({
     outcome: z.literal('deny'),
-    reasonCode: z.enum(Object.keys(DENIAL_REASONS)),
+    reasonCode: z.enum(Object.keys(DENIAL_REASONS), { error: 'Choose a denial reason' }),
     criteria: z.string().trim().min(5, 'Cite the criteria used').max(500),
     notes: z.string().trim().min(5, 'Explain the denial').max(2000),
   }),

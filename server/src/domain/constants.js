@@ -23,6 +23,11 @@ const STATUSES = Object.freeze({
 // Statuses where the plan owes a decision, so the deadline clock is running.
 const CLOCK_RUNNING_STATUSES = Object.freeze([STATUSES.SUBMITTED, STATUSES.IN_REVIEW]);
 
+// Still waiting on someone: the plan (SUBMITTED, IN_REVIEW, P2P_REQUESTED) or the doctor (PENDING_INFO).
+// "Overdue" in lists and on the dashboard means open AND past the deadline; a request decided late
+// keeps overdue: true as a record, but is no longer overdue in that sense.
+const OPEN_STATUSES = Object.freeze([STATUSES.SUBMITTED, STATUSES.IN_REVIEW, STATUSES.PENDING_INFO, STATUSES.P2P_REQUESTED]);
+
 const URGENCY = Object.freeze({ STANDARD: 'standard', URGENT: 'urgent' });
 
 const SPECIALTIES = Object.freeze(['Orthopedics', 'Cardiology', 'Pulmonology']);
@@ -39,6 +44,7 @@ module.exports = {
   ROLES,
   STATUSES,
   CLOCK_RUNNING_STATUSES,
+  OPEN_STATUSES,
   URGENCY,
   SPECIALTIES,
   DENIAL_REASONS,
