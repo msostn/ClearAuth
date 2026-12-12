@@ -58,7 +58,7 @@ debugging, refactoring, testing.
   3. The anti-enumeration reasoning: a 403 would confirm the record exists, so out-of-scope and missing both return
      404; it contrasted this with `requireRole`'s 403, which reveals nothing about a specific record.
 - **What I verified or changed:**
-  - Checked every answer against the code and `docs/WALKTHROUGH.md`; answers 2 and 3 matched both.
+  - Checked every answer against the code; answers 2 and 3 matched it.
   - **Caught a false claim in answer 1:** Code0 said `assertTransition` is already called from `routes/index.js` and
     `request.service.js`. A search showed it is not called anywhere yet: the routes only use `requireRole`, and the
     service has the import commented out until Phase 2. Only `availableActions` calls it today.
