@@ -113,6 +113,24 @@ describe('submit', () => {
     expect((await eventsFor(pa)).filter((e) => e.action === 'submit')).toHaveLength(1);
   });
 
+  it('a late retry of the original submit, after an information-request cycle, still returns 200 and submits once', async () => {
+    const doctor = await createUser(ROLES.DOCTOR);
+    const reviewer = await createUser(ROLES.REVIEWER);
+    const pa = await readyDraft({ doctor });
+    const headers = { 'Idempotency-Key': 'original-submit' };
+    const url = `/api/requests/${pa._id}`;
+
+    await post(doctor, `${url}/submit`, {}, headers);
+    await post(reviewer, `${url}/claim`);
+    await post(reviewer, `${url}/decision`, { outcome: 'request_info', message: 'Need the reflex exam' });
+    await post(doctor, `${url}/respond`, { message: 'Added the exam notes' });
+
+    const retry = await post(doctor, `${url}/submit`, {}, headers);
+    expect(retry.status).toBe(200);
+    expect(retry.body.request.status).toBe(STATUSES.SUBMITTED);
+    expect((await eventsFor(pa)).filter((e) => e.action === 'submit')).toHaveLength(1);
+  });
+
   it('reusing a key from another request returns 409 IDEMPOTENCY_KEY_REUSED and changes nothing', async () => {
     const doctor = await createUser(ROLES.DOCTOR);
     const first = await readyDraft({ doctor });

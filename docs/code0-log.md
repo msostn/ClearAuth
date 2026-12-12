@@ -23,7 +23,9 @@ Be exact: if Code0 got something wrong, say so and say how you caught it. That s
 | 2 | 1 | Review the request service | Debugging / code review | 3 real issues fixed, 3 recorded as known limitations |
 | 3 | 1 | Explain a bug that tests could not catch | Database integration | Explanation confirmed; the line is now documented |
 | 4 | 1 | Find and fill a test gap | Testing | Race-condition test added; proved it fails without the guard |
-| 5 | | | | |
+| 5 | 2 | Explain the concurrency guard in `applyTransition` | Application understanding | Explanation correct; confirmed with a mutation test |
+| 6 | 2 | Explain the Zod 4 urgency bug | Debugging | Cause correct; caught a false claim about Zod 3 and an out-of-date code quote |
+| 7 | 2 | Review submit for idempotency edge cases | Testing / code review | Finding accurate; rejected the proposed fix and locked the behaviour with a test |
 
 Types the email names: application understanding, component development, API creation, database integration,
 debugging, refactoring, testing.
@@ -130,6 +132,64 @@ debugging, refactoring, testing.
 - **Outcome:** One new test proving the concurrency guard works. The other four gaps (changing the patient on a draft,
   evidence replace, the status/overdue/specialty/p2p list filters, and the patient view's `p2p` field) are listed for
   Phase 5.
+
+## 5. Explain how two reviewers are stopped from deciding the same request
+
+- **Phase:** 2 — workflow actions
+- **Task:** Make sure I can explain the most important safety rule in the workflow code.
+- **Prompt:** "Explain how applyTransition in request.service.js stops two reviewers from both deciding the same
+  request. What would go wrong without `status: request.status` in the update filter?"
+- **What Code0 produced:** `assertTransition` checks a copy of the request that can go out of date between the read
+  and the write. The real guarantee is the conditional `findOneAndUpdate`: MongoDB applies it atomically to one
+  document, so only one of two simultaneous writes still finds the old status; the other gets `null`, which becomes
+  409 `STATUS_CONFLICT`. Without the status condition both writes succeed, the last one silently wins, the first
+  caller is told something that is no longer true, and the timeline records two decisions from the same state. The
+  same applies to two reviewers claiming at once.
+- **What I verified or changed:** Read `applyTransition` and `decide` alongside the answer; the description matches
+  the code. Ran the check Code0 described: with the status condition removed, 4 tests in `workflow.test.js` fail
+  (simultaneous submit, claim and decision, and the forced conflict); with it restored, all pass.
+- **Outcome:** Explanation accepted with no changes. I can now explain why the safety comes from the conditional
+  write, not from `assertTransition`.
+
+## 6. Explain why draft edits reset urgency
+
+- **Phase:** 2
+- **Task:** Understand bug 6 in `docs/bug-log.md`: editing a draft turned urgent requests into standard ones.
+- **Prompt:** "Why did `createRequestBody.partial()` reset urgency to 'standard' on draft edits in Zod 4?"
+- **What Code0 produced:** It reproduced the behaviour with the installed Zod 4.6.7: `.partial()` makes each field
+  optional but keeps its `.default()`, so a PATCH without `urgency` was parsed as `urgency: 'standard'`, and the
+  `validate` middleware replaces `req.body` with the parsed result. It proposed a fix using `.extend()`.
+- **What I verified or changed:**
+  - The cause is correct and matches what we found.
+  - **Caught a false claim:** Code0 said this "isn't a v4 regression… it's how default+partial have always composed
+    in Zod". Zod's own migration guide (zod.dev/v4/changelog, "defaults applied within optional fields") shows that
+    Zod 3 left a missing optional key absent and Zod 4 fills in the default. It is a Zod 4 change, which is why our
+    upgrade from Zod 3 created the bug.
+  - **Caught an out-of-date answer:** Code0 quoted `createRequestBody.partial()` as the current code and offered
+    to apply a fix, but that line had already been replaced in commit `d04b125` with a separate field list.
+    Checked the file to confirm; its fix was not needed.
+- **Outcome:** No code change. Lesson: check the AI is reading the current file, and check claims about library
+  versions against the library's documentation.
+
+## 7. Review submit for idempotency edge cases
+
+- **Phase:** 2
+- **Task:** Look for gaps in how `submit` handles retries with an `Idempotency-Key`.
+- **Prompt:** "Review the submit function in request.service.js for idempotency edge cases."
+- **What Code0 produced:** It tested the cases with a temporary test file, which it deleted afterwards. It confirmed
+  sequential retries, simultaneous retries and key reuse across requests all behave correctly. It retracted
+  one suspicion itself: Node strips spaces around header values, so padded keys are not a problem. It found one gap:
+  the key is never cleared, so a late retry of the original submit after an information-request cycle returns
+  200 with the request's current state. It proposed clearing the key in `respond`.
+- **What I verified or changed:**
+  - Confirmed with `git status` that the temporary test file was gone and nothing else changed.
+  - Confirmed the finding: `respond` never clears `idempotencyKey`.
+  - **Rejected the fix:** with the key cleared, the same late retry would get 409 "Cannot submit a request that
+    is SUBMITTED", telling the client its submit failed when it had succeeded. Returning 200 is the honest answer,
+    because that submit did happen. Retries arrive within seconds; an information-request cycle takes days.
+  - Wrote the reason as a comment in `submit` and added a test that runs the full cycle and checks that the late
+    retry gets 200 and that there is still exactly one submit event.
+- **Outcome:** Behaviour kept on purpose, documented and locked in by a test.
 
 ---
 

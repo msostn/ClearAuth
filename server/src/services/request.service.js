@@ -337,6 +337,10 @@ async function submit(user, id, idempotencyKey) {
     throw ApiError.badRequest('VALIDATION_ERROR', `Idempotency-Key must be 1-${MAX_IDEMPOTENCY_KEY} characters`);
   }
 
+  // The key is kept for the life of the request, even after an information-request cycle sends it
+  // back to SUBMITTED. A late retry of the original submit therefore gets 200 and the current state,
+  // which is the truth: that submit did happen. Clearing the key in respond() would turn the same
+  // retry into 409 INVALID_TRANSITION, telling the client its successful submit had failed.
   const replay = async () => {
     if (!idempotencyKey) return null;
     const existing = await getRequestForUser(user, id);
