@@ -20,9 +20,9 @@ Be exact: if Code0 got something wrong, say so and say how you caught it. That s
 | # | Phase | Task | Type | Outcome |
 | --- | --- | --- | --- | --- |
 | 1 | 0 | Understand the scaffold's request flow | Understanding | Caught a false claim about where `assertTransition` is called |
-| 2 | | | | |
-| 3 | | | | |
-| 4 | | | | |
+| 2 | 1 | Review the request service | Debugging / code review | 3 real issues fixed, 3 recorded as known limitations |
+| 3 | 1 | Explain a bug that tests could not catch | Database integration | Explanation confirmed; the line is now documented |
+| 4 | 1 | Find and fill a test gap | Testing | Race-condition test added; proved it fails without the guard |
 | 5 | | | | |
 
 Types the email names: application understanding, component development, API creation, database integration,
@@ -62,6 +62,74 @@ debugging, refactoring, testing.
     `INTERNAL_ERROR`. Decision: keep it. Action names are hard-coded by the service, never taken from user input, so
     an unknown action is a programming bug, and a 500 is the right signal for it.
 - **Outcome:** Understood the request path and the workflow rules well enough to start Phase 1. No code changed.
+
+## 2. Review the request service for bugs and security problems
+
+- **Phase:** 1 — request listing, drafts and role-based views
+- **Task:** Get a second opinion on the Phase 1 service code before building the workflow on top of it.
+- **Prompt:** "Review `server/src/services/request.service.js` (listRequests, createDraft, updateDraft, toView). Find
+  bugs, missing edge cases and security problems."
+- **What Code0 produced:** Six findings, plus a list of things it checked and found fine:
+  1. Hospital admins could open other doctors' unsubmitted drafts (their scope had no `submittedAt` condition,
+     unlike reviewers and patients).
+  2. `createDraft` / `updateDraft` crash with a 500 if `getService` returns `null` for an unknown service code.
+  3. Creating a request and writing its audit event are two separate writes, so a crash between them leaves a
+     request with no `create` event.
+  4. `requestNo` collisions are not retried; the doctor would get a confusing 409 `DUPLICATE`.
+  5. A PATCH with `evidence` replaces the whole list instead of merging.
+  6. Skip/limit pagination slows down on very large collections.
+- **What I verified or changed:**
+  - Checked each finding against the code; all six describe the code accurately.
+  - **Fixed #1:** admins now see a request only once it is submitted, the same rule we chose for patients. Updated the
+    scoping test.
+  - **Fixed #2:** added `serviceOrThrow`, which returns 400 `UNKNOWN_SERVICE`. The route validator already blocks
+    unknown codes, so this only protects direct callers such as the seed script.
+  - **Fixed #4:** checked the maths first. `requestNo` has 16.7M values; by the birthday bound a collision is
+    expected after roughly 10,000 requests, so this is real, not theoretical. Added a retry (up to 3 attempts) that
+    only retries on a duplicate `requestNo`, and a test that forces a collision. Confirmed the test fails when
+    retries are disabled.
+  - **Kept #3 as a known limitation:** a real fix needs a MongoDB transaction, which needs a replica set; the local
+    install is a single server. Recorded for the README.
+  - **Kept #5 by design:** the edit form (Phase 4) will always send the full evidence list, so replace is the intended contract.
+    Recorded in the API notes.
+  - **Kept #6:** fine at demo scale; recorded as a known limitation.
+- **Outcome:** Three fixes and two new tests. Three items moved to the README's known limitations.
+
+## 3. Explain why the tests passed while the real server failed
+
+- **Phase:** 1
+- **Task:** Understand the bug found during the manual test: listing requests returned 500 on the real server
+  ("Schema hasn't been registered for model Hospital") while every test passed.
+- **Prompt:** "Why do the tests pass but the real server fails without `require('../models/Hospital')` in
+  request.service.js?"
+- **What Code0 produced:** `ref: 'Hospital'` is only a name looked up at populate time. The model is registered only
+  when `models/Hospital.js` is required. The test helper `tests/helpers/factories.js` requires it, so every test run
+  registers it by accident; nothing in the server's own `app → routes → controllers → services` chain did.
+- **What I verified or changed:** Searched for every `require` of `models/Hospital`. The only two are
+  `scripts/seed.js` and the line in `request.service.js`, as Code0 said. Its explanation matches what I saw: the
+  error appeared on the first populate, not at start-up.
+- **Outcome:** Explanation confirmed. The `require` line carries a comment saying why it must stay. Lesson for the
+  README: passing tests did not prove the server worked; the manual run caught it.
+
+## 4. Find a missing test and add it
+
+- **Phase:** 1
+- **Task:** Find gaps in `server/tests/drafts-and-views.test.js` and close the most important one.
+- **Prompt:** "Which cases in `server/tests/drafts-and-views.test.js` are missing?" Pick one real gap and we'll add it
+  together.
+- **What Code0 produced:** Five gaps. It picked the most important: nothing tested the guard in `updateDraft` that
+  returns 409 `STATUS_CONFLICT` when the draft is submitted between the read and the write. It wrote a test that
+  spies on `PriorAuthRequest.findOne` so the read returns the draft while the stored copy becomes `SUBMITTED`.
+- **What I verified or changed:**
+  - Code0's first version used `jest.spyOn`, but this project uses Vitest. Running it with `npx jest` timed out. Code0
+    noticed and switched to `vi.spyOn`.
+  - Code0 temporarily removed the `status: DRAFT` condition from the update to prove the test fails without it, then
+    restored it. Checked with `git diff` that the service file was back to its original state and the test file was
+    the only change.
+  - Repeated the check myself: without the condition the test fails (200 instead of 409); with it, it passes.
+- **Outcome:** One new test proving the concurrency guard works. The other four gaps (changing the patient on a draft,
+  evidence replace, the status/overdue/specialty/p2p list filters, and the patient view's `p2p` field) are listed for
+  Phase 5.
 
 ---
 

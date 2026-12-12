@@ -3,6 +3,7 @@ const db = require('./helpers/testDb');
 const request = require('supertest');
 const createApp = require('../src/app');
 const Event = require('../src/models/Event');
+const PriorAuthRequest = require('../src/models/PriorAuthRequest');
 const { createUser, createHospital, authHeader, createRequestDoc } = require('./helpers/factories');
 const { ROLES, STATUSES } = require('../src/domain/constants');
 
@@ -44,6 +45,34 @@ describe('POST /api/requests (create draft)', () => {
     const events = await Event.find({ request: pa._id });
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ action: 'create', to: STATUSES.DRAFT, role: ROLES.DOCTOR });
+  });
+
+  it('retries when the generated requestNo collides with an existing one', async () => {
+    const crypto = require('crypto');
+    const clash = Buffer.from('abcdef', 'hex');
+    const existing = await createRequestDoc({ requestNo: 'PA-ABCDEF' });
+    const doctor = await createUser(ROLES.DOCTOR);
+    const patient = await createUser(ROLES.PATIENT);
+
+    // The first requestNo generated during the POST repeats the existing one; later ones are random.
+    const realRandomBytes = crypto.randomBytes;
+    let clashed = false;
+    vi.spyOn(crypto, 'randomBytes').mockImplementation((size, ...rest) => {
+      if (size === 3 && !clashed) {
+        clashed = true;
+        return clash;
+      }
+      return realRandomBytes(size, ...rest);
+    });
+
+    try {
+      const res = await api(doctor).post('/api/requests', { patientId: String(patient._id), serviceCode: 'TKA' });
+      expect(clashed).toBe(true);
+      expect(res.status).toBe(201);
+      expect(res.body.request.requestNo).not.toBe(existing.requestNo);
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 
   it('rejects a patientId that is not a patient with 400 INVALID_PATIENT', async () => {
@@ -112,6 +141,32 @@ describe('PATCH /api/requests/:id (edit draft)', () => {
     expect(res.body.error.code).toBe('INVALID_TRANSITION');
   });
 
+  it('returns 409 STATUS_CONFLICT when the draft is submitted between read and write', async () => {
+    const doctor = await createUser(ROLES.DOCTOR);
+    const pa = await createRequestDoc({ doctor });
+
+    // Simulate another request submitting this draft in the window between updateDraft's
+    // initial read (getRequestForUser) and its atomic, conditional write: findOne resolves
+    // with the still-DRAFT doc, but the real row flips to SUBMITTED before the write lands.
+    const originalFindOne = PriorAuthRequest.findOne.bind(PriorAuthRequest);
+    vi.spyOn(PriorAuthRequest, 'findOne').mockImplementation(async (...args) => {
+      const doc = await originalFindOne(...args);
+      await PriorAuthRequest.updateOne(
+        { _id: pa._id },
+        { $set: { status: STATUSES.SUBMITTED, submittedAt: new Date() } },
+      );
+      return doc;
+    });
+
+    try {
+      const res = await api(doctor).patch(`/api/requests/${pa._id}`, { diagnosis: 'M54.5 Low back pain' });
+      expect(res.status).toBe(409);
+      expect(res.body.error.code).toBe('STATUS_CONFLICT');
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
   it('returns 404 for another doctor’s draft', async () => {
     const pa = await createRequestDoc();
     const otherDoctor = await createUser(ROLES.DOCTOR);
@@ -129,7 +184,7 @@ describe('PATCH /api/requests/:id (edit draft)', () => {
 });
 
 describe('GET /api/requests (list)', () => {
-  it('scopes by role: doctor = own, admin = own hospital, patient = own, reviewer = submitted only', async () => {
+  it('scopes by role: doctor = own, admin = own hospital once submitted, patient = own, reviewer = submitted only', async () => {
     const hospital = await createHospital();
     const doctorA = await createUser(ROLES.DOCTOR, { hospital: hospital._id });
     const doctorB = await createUser(ROLES.DOCTOR, { hospital: hospital._id });
@@ -144,7 +199,7 @@ describe('GET /api/requests (list)', () => {
 
     const total = async (user) => (await api(user).get('/api/requests')).body.total;
     expect(await total(doctorA)).toBe(1);
-    expect(await total(admin)).toBe(2);
+    expect(await total(admin)).toBe(1); // doctorB's submitted request; doctorA's draft stays private
     expect(await total(patient)).toBe(0); // their only request is still a draft
     expect(await total(reviewer)).toBe(2); // the two submitted ones, never the draft
   });

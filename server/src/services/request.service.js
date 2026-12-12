@@ -37,7 +37,7 @@ const sameId = (a, b) => Boolean(a && b) && String(idOf(a)) === String(idOf(b));
 /**
  * The MongoDB filter limiting what `user` may see. Used by every read and write.
  * - doctor:         requests they created
- * - hospital_admin: requests at their hospital
+ * - hospital_admin: requests at their hospital once submitted (drafts are the doctor's working notes)
  * - reviewer:       anything ever submitted (never drafts)
  * - patient:        their own requests once submitted (never drafts)
  */
@@ -46,7 +46,7 @@ function scopeFilter(user) {
     case ROLES.DOCTOR:
       return { doctor: user._id };
     case ROLES.HOSPITAL_ADMIN:
-      return { hospital: user.hospital };
+      return { hospital: user.hospital, submittedAt: { $exists: true } };
     case ROLES.REVIEWER:
       return { submittedAt: { $exists: true } };
     case ROLES.PATIENT:
@@ -187,12 +187,35 @@ function normalizeEvidence(service, evidence = []) {
   return [...byKey.values()];
 }
 
+/** The catalog entry for `code`. The route validator already limits codes; this guards direct callers. */
+function serviceOrThrow(code) {
+  const service = getService(code);
+  if (!service) throw ApiError.badRequest('UNKNOWN_SERVICE', `Unknown service code: ${code}`);
+  return service;
+}
+
+/**
+ * Creates a request, retrying if its random requestNo collides with an existing one.
+ * requestNo has 16.7M values, so collisions become likely after roughly 10k requests;
+ * without a retry the doctor would see a confusing 409 DUPLICATE on a field they never sent.
+ */
+async function createWithUniqueRequestNo(fields, attempts = 3) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await PriorAuthRequest.create(fields); // a new requestNo is generated on every call
+    } catch (err) {
+      const requestNoClash = err.code === 11000 && err.keyPattern && err.keyPattern.requestNo;
+      if (!requestNoClash || attempt >= attempts) throw err;
+    }
+  }
+}
+
 /** Doctor creates a DRAFT for one of the seeded patients. */
 async function createDraft(user, body) {
   const patient = await findPatientOrThrow(body.patientId);
-  const service = getService(body.serviceCode);
+  const service = serviceOrThrow(body.serviceCode);
 
-  const request = await PriorAuthRequest.create({
+  const request = await createWithUniqueRequestNo({
     patient: patient._id,
     doctor: user._id,
     hospital: user.hospital,
@@ -227,7 +250,7 @@ async function updateDraft(user, id, body) {
   }
 
   // Changing the service changes the specialty, and evidence must match the new service.
-  const service = getService(body.serviceCode || current.serviceCode);
+  const service = serviceOrThrow(body.serviceCode || current.serviceCode);
   if (body.serviceCode && body.serviceCode !== current.serviceCode) {
     changes.serviceCode = service.code;
     changes.specialty = service.specialty;
