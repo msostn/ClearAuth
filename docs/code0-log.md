@@ -26,6 +26,8 @@ Be exact: if Code0 got something wrong, say so and say how you caught it. That s
 | 5 | 2 | Explain the concurrency guard in `applyTransition` | Application understanding | Explanation correct; confirmed with a mutation test |
 | 6 | 2 | Explain the Zod 4 urgency bug | Debugging | Cause correct; caught a false claim about Zod 3 and an out-of-date code quote |
 | 7 | 2 | Review submit for idempotency edge cases | Testing / code review | Finding accurate; rejected the proposed fix and locked the behaviour with a test |
+| 8 | 4 | Explain how the action panel picks buttons and handles a 409 | Application understanding | Accurate; its one flag judged correct but needing no change |
+| 9 | 4 | Explain why hints sit outside a `<label>` | Component development | Accurate; found a gap it missed and fixed it |
 
 Types the email names: application understanding, component development, API creation, database integration,
 debugging, refactoring, testing.
@@ -190,6 +192,42 @@ debugging, refactoring, testing.
   - Wrote the reason as a comment in `submit` and added a test that runs the full cycle and checks that the late
     retry gets 200 and that there is still exactly one submit event.
 - **Outcome:** Behaviour kept on purpose, documented and locked in by a test.
+
+## 8. Explain how the action panel decides what to show and handles a 409
+
+- **Phase:** 4 — React screens
+- **Task:** Make sure I can explain the most important client component.
+- **Prompt:** "Review client/src/components/ActionPanel.jsx: how does it decide which buttons to show, and what
+  happens on a 409?"
+- **What Code0 produced:** The panel does no business logic: `can(name)` only checks the server's
+  `request.availableActions`, which already includes role, status, specialty and assignment. On
+  `STATUS_CONFLICT` or `INVALID_TRANSITION` it calls `onDone(null, notice)`; the page shows the notice and bumps
+  `version`, which reloads the request and remounts the panel. That is why the notice lives in the page, not the
+  panel. Other errors stay inline and keep the user's typing. It flagged that the third 409,
+  `IDEMPOTENCY_KEY_REUSED`, is not in the reload list.
+- **What I verified or changed:**
+  - Checked every line it cited (`can` and `nothing` at 229-230, the 409 list at 38, `onDone` and the panel
+    `key` in `RequestDetailPage.jsx` at 42 and 170); all match.
+  - **Judged the flag correct but not worth a change:** a reused key is a client bug, not a stale page, so
+    reloading would not fix it; the inline message is the right handling. It also cannot happen today, because
+    the key is a fresh random UUID for each panel. Code0 reached the same conclusion about reachability.
+- **Outcome:** Explanation accepted; no code change.
+
+## 9. Explain why hint text must sit outside a `<label>`
+
+- **Phase:** 4
+- **Task:** Understand bug 8 in `docs/bug-log.md` (hints inside labels) well enough to explain it.
+- **Prompt:** "Why must hint text sit outside a `<label>`?"
+- **What Code0 produced:** Label content becomes the field's accessible name; `aria-describedby` gives a separate
+  description that screen readers read after the name. A label is also a click target, and an error inside it
+  would change the field's name every time validation changes.
+- **What I verified or changed:**
+  - Checked the explanation against `Field` in `ui.jsx` and bug 8; it is correct.
+  - **Found a gap Code0 did not mention:** `aria-describedby` is read when a field gets focus, not when an error
+    appears. Server errors were announced through the form's `role="alert"` banner, but the form's own check
+    before submitting showed field errors with no banner, so a screen-reader user heard nothing. The form now
+    also shows "Fix the N highlighted fields before continuing." in the alert banner, and the form test checks it.
+- **Outcome:** Explanation accepted; one accessibility fix and a test assertion added.
 
 ---
 

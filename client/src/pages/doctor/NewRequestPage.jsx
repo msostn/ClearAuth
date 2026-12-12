@@ -86,7 +86,13 @@ export default function NewRequestPage() {
     const found = validate(form, service, andSubmit);
     setErrors(found);
     setFormError(null);
-    if (Object.keys(found).length) return;
+    if (Object.keys(found).length) {
+      // Field errors are only linked to their fields (aria-describedby), which screen readers read
+      // on focus, not when they appear. The banner is role="alert", so this line is announced.
+      const count = Object.keys(found).length;
+      setFormError({ message: `Fix the ${count} highlighted field${count > 1 ? 's' : ''} before continuing.` });
+      return;
+    }
 
     setBusy(andSubmit ? 'submit' : 'save');
     let draftSaved = false;

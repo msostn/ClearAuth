@@ -46,6 +46,8 @@ describe('NewRequestPage', () => {
     await fillBasics();
     fireEvent.click(screen.getByRole('button', { name: 'Submit to plan' }));
     expect(await screen.findAllByText('Required before submitting')).toHaveLength(3); // 2 evidence + justification
+    // Announced to screen readers through the alert banner, not only shown next to each field.
+    expect(screen.getByRole('alert')).toHaveTextContent('Fix the 3 highlighted fields before continuing.');
     expect(api.createRequest).not.toHaveBeenCalled();
   });
 
