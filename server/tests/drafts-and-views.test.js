@@ -125,6 +125,14 @@ describe('PATCH /api/requests/:id (edit draft)', () => {
     expect(res.body.request.justification).toBe('Pain for 10 weeks despite PT');
   });
 
+  it('an edit that leaves out urgency keeps it (regression: Zod 4 .partial() kept the default)', async () => {
+    const doctor = await createUser(ROLES.DOCTOR);
+    const pa = await createRequestDoc({ doctor, urgency: 'urgent' });
+    const res = await api(doctor).patch(`/api/requests/${pa._id}`, { justification: 'Worsening weakness' });
+    expect(res.status).toBe(200);
+    expect(res.body.request.urgency).toBe('urgent');
+  });
+
   it('changing the service updates the specialty and drops evidence that no longer applies', async () => {
     const doctor = await createUser(ROLES.DOCTOR);
     const pa = await createRequestDoc({ doctor, evidence: [{ key: 'prior_xray', note: 'Degenerative changes L4-5' }] });

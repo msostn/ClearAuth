@@ -1,5 +1,5 @@
-// API tests for the request workflow. Each test.todo maps to a PRD test case;
-// turn them into real tests as you implement request.service.js (Day 1).
+// API tests for scoping, the overdue job and the append-only timeline.
+// Workflow actions are in workflow.test.js; drafts, lists and views in drafts-and-views.test.js.
 const db = require('./helpers/testDb');
 const request = require('supertest');
 const createApp = require('../src/app');
@@ -80,15 +80,3 @@ describe('audit events', () => {
   });
 });
 
-// ---- To implement (PRD: Testing and known limitations) ----
-describe('workflow (TODO)', () => {
-  test.todo('submit with a missing evidence item returns 400 MISSING_EVIDENCE listing it');
-  test.todo('submit sets dueAt to +72h for urgent and +7d for standard');
-  test.todo('the same Idempotency-Key twice creates one Submitted event');
-  test.todo('a patient calling submit gets 403');
-  test.todo('a mismatched-specialty reviewer gets 403 on deny but can approve');
-  test.todo('deny without reasonCode returns 400');
-  test.todo('two parallel decisions: one 200, one 409 STATUS_CONFLICT');
-  test.todo('approving a DRAFT returns 409 INVALID_TRANSITION');
-  test.todo('every transition writes exactly one event');
-});

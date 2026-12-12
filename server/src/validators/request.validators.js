@@ -9,19 +9,29 @@ const evidenceItem = z.object({
   note: z.string().trim().min(3, 'Evidence note is too short').max(2000),
 });
 
+const draftFields = {
+  patientId: objectId,
+  serviceCode,
+  urgency: z.enum(Object.values(URGENCY)),
+  diagnosis: z.string().trim().max(200),
+  justification: z.string().trim().max(5000),
+  evidence: z.array(evidenceItem).max(20),
+};
+
 const createRequestBody = z
   .object({
-    patientId: objectId,
-    serviceCode,
-    urgency: z.enum(Object.values(URGENCY)).default(URGENCY.STANDARD),
-    diagnosis: z.string().trim().max(200).optional(),
-    justification: z.string().trim().max(5000).optional(),
-    evidence: z.array(evidenceItem).max(20).optional(),
+    ...draftFields,
+    urgency: draftFields.urgency.default(URGENCY.STANDARD),
+    diagnosis: draftFields.diagnosis.optional(),
+    justification: draftFields.justification.optional(),
+    evidence: draftFields.evidence.optional(),
   })
   .strict();
 
-// Draft edits: any subset of the create fields.
-const updateDraftBody = createRequestBody.partial().strict();
+// Draft edits: any subset of the fields, with NO defaults. Built from draftFields rather than
+// createRequestBody.partial(), because in Zod 4 .partial() keeps defaults: an edit that left out
+// urgency came back as urgency 'standard' and silently downgraded urgent requests.
+const updateDraftBody = z.object(draftFields).partial().strict();
 
 const listQuery = z
   .object({

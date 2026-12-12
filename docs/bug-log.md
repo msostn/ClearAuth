@@ -1,0 +1,60 @@
+# Bug log
+
+Bugs found while building ClearAuth: how each showed up, the cause, the fix, and the test that now guards it.
+The README's "Testing and debugging" section summarises this file.
+
+| # | Phase | Bug | Found by | Guarded by |
+| --- | --- | --- | --- | --- |
+| 1 | 0 | Unknown `/api` routes returned 401 instead of 404 | API test | `auth.test.js` (unknown route returns 404) |
+| 2 | 0 | MongoDB driver failed inside Jest after the dependency upgrade | Test run | Moved the server tests to Vitest |
+| 3 | 1 | Listing requests returned 500 on the real server while every test passed | Manual smoke test | Comment on the `require` line; Code0 log entry 3 |
+| 4 | 1 | Hospital admins could open other doctors' unsubmitted drafts | Code0 review | `drafts-and-views.test.js` (scoping test) |
+| 5 | 1 | A random `requestNo` collision would return a confusing 409 | Code0 review | `drafts-and-views.test.js` (collision retry) |
+| 6 | 2 | Editing a draft silently reset an urgent request to standard | Manual smoke test | `drafts-and-views.test.js` (keeps urgency) |
+
+## 1. Unknown routes returned 401
+
+- **Symptom:** `GET /api/does-not-exist` answered 401 `UNAUTHENTICATED` instead of 404.
+- **Cause:** `router.use(authenticate)` ran for every path under `/api`, including ones with no route.
+- **Fix:** authentication is applied only to the path prefixes that need it.
+
+## 2. MongoDB driver failed under Jest
+
+- **Symptom:** after upgrading to the MongoDB 7 driver, every database test failed with "Missing required
+  sub-document 'driver' in the client metadata document". The same code worked in plain Node and against the
+  real database.
+- **Cause:** the driver's handshake metadata came out empty inside Jest's module sandbox (same with Jest 29).
+- **Fix:** moved the server tests to Vitest, which runs them as ordinary Node modules. The test files were unchanged.
+
+## 3. 500 on the real server, green tests
+
+- **Symptom:** `GET /api/requests` returned 500 "Schema hasn't been registered for model Hospital" on the
+  running server. All tests passed.
+- **Cause:** `populate('hospital')` needs the Hospital model to be registered, which happens only when
+  `models/Hospital.js` is required. The test helpers required it; the server's own code never did.
+- **Fix:** `request.service.js` requires the model, with a comment explaining why the line must stay.
+- **Lesson:** passing tests do not prove the server works; run it.
+
+## 4. Admins could read drafts
+
+- **Symptom:** a hospital admin's list included other doctors' drafts, with their unfinished notes.
+- **Cause:** the admin scope filtered by hospital only; reviewers and patients already excluded drafts.
+- **Fix:** every role except the author sees a request only once it is submitted.
+
+## 5. requestNo collisions
+
+- **Symptom (predicted):** `requestNo` is `PA-` plus 3 random bytes (16.7M values). By the birthday bound, a
+  collision is expected after about 10,000 requests, and the doctor would get 409 `DUPLICATE` on a field they
+  never sent.
+- **Fix:** creation retries up to 3 times, only when the duplicate is the `requestNo`. The test forces a collision
+  and fails if retries are disabled.
+
+## 6. Edits downgraded urgent requests
+
+- **Symptom:** an urgent request created by the doctor came out due in 7 days instead of 72 hours after
+  submission. Found by running the whole workflow on the real server; the unit tests created their drafts
+  directly and never went through an edit.
+- **Cause:** the edit validator was `createRequestBody.partial()`. In Zod 4, `.partial()` keeps a field's default,
+  so a PATCH that did not mention `urgency` was parsed as `urgency: 'standard'`.
+- **Fix:** the edit validator is built from the plain field list, with no defaults. The regression test fails on
+  the old validator and passes on the new one.

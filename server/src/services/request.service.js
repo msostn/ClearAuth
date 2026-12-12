@@ -1,8 +1,5 @@
 // Business logic for prior authorization requests.
 // Controllers stay thin: they parse HTTP, call one function here, and send the result.
-//
-// Functions still marked TODO belong to Phase 2. Each throws 501 NOT_IMPLEMENTED so the
-// route exists and the UI can be wired early.
 
 const PriorAuthRequest = require('../models/PriorAuthRequest');
 const User = require('../models/User');
@@ -13,11 +10,9 @@ require('../models/Hospital');
 const ApiError = require('../utils/ApiError');
 const { ROLES, STATUSES } = require('../domain/constants');
 const { getService } = require('../domain/serviceCatalog');
-const { availableActions } = require('../domain/transitions');
+const { availableActions, assertTransition } = require('../domain/transitions');
+const { computeDueAt } = require('../domain/deadlines');
 const { recordEvent } = require('./event.service');
-// Needed in Phase 2:
-// const { assertTransition } = require('../domain/transitions');
-// const { computeDueAt } = require('../domain/deadlines');
 
 // Referenced users and hospital shown in every view (names only, never password hashes).
 const VIEW_POPULATE = [
@@ -270,58 +265,194 @@ async function updateDraft(user, id, body) {
   return updated;
 }
 
-// TODO (F5, F6, F7): submit.
-// 1. Idempotency: if request.idempotencyKey === key and status is no longer DRAFT,
-//    return the request as-is (a retry, not an error).
-// 2. assertTransition('submit', request, user)
-// 3. Evidence gate: every requiredEvidence key of the service must have a note,
-//    else 400 MISSING_EVIDENCE with details = missing keys. Also require justification.
-// 4. Set submittedAt, dueAt = computeDueAt(urgency), overdue = false, idempotencyKey.
-// 5. Save with an atomic conditional update (see `decide`), then recordEvent.
-async function submit(_user, _id, _idempotencyKey) {
-  throw ApiError.notImplemented('submit');
+// ---------------------------------------------------------------------------
+// Workflow actions
+//
+// Every status change goes through applyTransition, in the same four steps:
+//   1. load the request inside the caller's scope (404 if they cannot see it)
+//   2. assertTransition: right role, allowed from the current status, same specialty where required
+//   3. write with a conditional update that only matches if the status is still the one we read.
+//      If someone else changed it in between, nothing is written and we return 409 STATUS_CONFLICT.
+//      This makes two simultaneous decisions safe without locks or transactions.
+//   4. append exactly one event to the timeline
+
+/**
+ * @param {object} user
+ * @param {string} id
+ * @param {string} action  a key of TRANSITIONS
+ * @param {(request) => { set?, unset?, guard?, meta? }} [plan]  builds the update from the current
+ *        request; may throw to reject (for example the evidence check). `guard` adds conditions
+ *        to the conditional update.
+ */
+async function applyTransition(user, id, action, plan = () => ({})) {
+  const request = await getRequestForUser(user, id);
+  const rule = assertTransition(action, request, user);
+  const { set = {}, unset, guard = {}, meta } = plan(request);
+
+  const update = { $set: { ...set, status: rule.to } };
+  if (unset) update.$unset = Object.fromEntries(unset.map((field) => [field, 1]));
+
+  const updated = await PriorAuthRequest.findOneAndUpdate(
+    { _id: request._id, status: request.status, ...guard },
+    update,
+    { returnDocument: 'after', runValidators: true },
+  );
+  if (!updated) {
+    throw ApiError.conflict('STATUS_CONFLICT', 'This request was changed by someone else. Reload and try again.');
+  }
+
+  await recordEvent({ request: updated, actor: user, action, from: request.status, to: rule.to, meta });
+  return updated;
 }
 
-// TODO (F8): reviewer claims a SUBMITTED request -> IN_REVIEW, assignedReviewer = me.
-async function claim(_user, _id) {
-  throw ApiError.notImplemented('claim');
+/** Reviewer decisions are only for the reviewer who claimed the request. */
+function assertAssignedReviewer(user, request) {
+  if (!sameId(request.assignedReviewer, user._id)) {
+    throw ApiError.forbidden('NOT_ASSIGNED', 'Only the reviewer who claimed this request can decide it');
+  }
 }
 
-// TODO (F9, F10): reviewer decision. body.outcome is 'approve' | 'deny' | 'request_info'.
-// - map outcome -> action ('approve' | 'deny' | 'requestInfo') and assertTransition
-// - only the assigned reviewer may decide (403)
-// - ATOMIC: findOneAndUpdate({ _id, status: IN_REVIEW, assignedReviewer: me }, { $set: ... },
-//   { new: true }). If it returns null, someone else changed it first -> 409 STATUS_CONFLICT.
-//   This is what makes two simultaneous decisions safe without locks or transactions.
-// - recordEvent with from/to
-async function decide(_user, _id, _body) {
-  throw ApiError.notImplemented('decision');
+/** Evidence items and fields the service needs that are still empty, as [{ key, label }]. */
+function missingForSubmit(request) {
+  const service = serviceOrThrow(request.serviceCode);
+  const provided = new Set(request.evidence.filter((e) => e.note && e.note.trim()).map((e) => e.key));
+  const missing = service.requiredEvidence
+    .filter((e) => !provided.has(e.key))
+    .map(({ key, label }) => ({ key, label }));
+  if (!request.justification || !request.justification.trim()) {
+    missing.push({ key: 'justification', label: 'Clinical justification' });
+  }
+  return missing;
 }
 
-// TODO (F11): doctor answers PENDING_INFO -> SUBMITTED; append evidence, restart the clock.
-async function respond(_user, _id, _body) {
-  throw ApiError.notImplemented('respond to info request');
+const MAX_IDEMPOTENCY_KEY = 200;
+
+/**
+ * Doctor submits a DRAFT. Starts the decision clock (72h urgent, 7 days standard).
+ * Idempotent: a retry with the same Idempotency-Key returns the already-submitted request
+ * instead of an error, so a double click or a network retry never submits twice.
+ */
+async function submit(user, id, idempotencyKey) {
+  if (idempotencyKey !== undefined && (!idempotencyKey.trim() || idempotencyKey.length > MAX_IDEMPOTENCY_KEY)) {
+    throw ApiError.badRequest('VALIDATION_ERROR', `Idempotency-Key must be 1-${MAX_IDEMPOTENCY_KEY} characters`);
+  }
+
+  const replay = async () => {
+    if (!idempotencyKey) return null;
+    const existing = await getRequestForUser(user, id);
+    return existing.idempotencyKey === idempotencyKey && existing.status !== STATUSES.DRAFT ? existing : null;
+  };
+
+  const earlier = await replay();
+  if (earlier) return earlier;
+
+  try {
+    return await applyTransition(user, id, 'submit', (request) => {
+      const missing = missingForSubmit(request);
+      if (missing.length) {
+        throw ApiError.badRequest('MISSING_EVIDENCE', 'Add the missing evidence before submitting', missing);
+      }
+      const now = new Date();
+      const dueAt = computeDueAt(request.urgency, now);
+      return {
+        set: { submittedAt: now, dueAt, overdue: false, ...(idempotencyKey && { idempotencyKey }) },
+        meta: { dueAt },
+      };
+    });
+  } catch (err) {
+    // Two identical submits raced: the loser sees STATUS_CONFLICT, but it is the same submission.
+    if (err.code === 'STATUS_CONFLICT') {
+      const winner = await replay();
+      if (winner) return winner;
+    }
+    // Keys are unique across requests: a client reused one meant for another submission.
+    if (err.code === 11000 && err.keyPattern && err.keyPattern.idempotencyKey) {
+      throw ApiError.conflict('IDEMPOTENCY_KEY_REUSED', 'This Idempotency-Key was already used for another request');
+    }
+    throw err;
+  }
 }
 
-// TODO (F12): doctor requests P2P on a DENIED request.
-async function requestP2P(_user, _id, _body) {
-  throw ApiError.notImplemented('request P2P');
+/** Reviewer takes a SUBMITTED request into review. Only one reviewer can win a claim. */
+function claim(user, id) {
+  return applyTransition(user, id, 'claim', () => ({ set: { assignedReviewer: user._id } }));
 }
 
-// TODO (F12): same-specialty reviewer records the P2P outcome.
-// overturned -> action 'p2pOverturn' (APPROVED); upheld -> 'p2pUphold' (DENIAL_UPHELD).
-async function recordP2POutcome(_user, _id, _body) {
-  throw ApiError.notImplemented('P2P outcome');
+const DECISION_ACTIONS = { approve: 'approve', deny: 'deny', request_info: 'requestInfo' };
+
+/** Assigned reviewer approves, denies (reason, criteria, notes required) or asks for more information. */
+function decide(user, id, body) {
+  const action = DECISION_ACTIONS[body.outcome];
+  return applyTransition(user, id, action, (request) => {
+    assertAssignedReviewer(user, request);
+    const guard = { assignedReviewer: user._id };
+    const at = new Date();
+
+    if (action === 'requestInfo') {
+      return {
+        guard,
+        set: { infoRequest: { message: body.message, by: user._id, at } },
+        meta: { message: body.message },
+      };
+    }
+    const decision =
+      action === 'approve'
+        ? { outcome: 'approved', notes: body.notes, by: user._id, at }
+        : { outcome: 'denied', reasonCode: body.reasonCode, criteria: body.criteria, notes: body.notes, by: user._id, at };
+    return { guard, set: { decision }, meta: action === 'deny' ? { reasonCode: body.reasonCode } : undefined };
+  });
 }
 
-// TODO (F16): doctor withdraws from DRAFT or PENDING_INFO.
-async function withdraw(_user, _id) {
-  throw ApiError.notImplemented('withdraw');
+/**
+ * Doctor answers an information request. The request goes back to the queue (SUBMITTED, unclaimed)
+ * and the decision clock restarts from now, as decided in the PRD. New evidence is merged by key.
+ */
+function respond(user, id, body) {
+  return applyTransition(user, id, 'respond', (request) => {
+    const service = serviceOrThrow(request.serviceCode);
+    const merged = new Map(request.evidence.map((e) => [e.key, { key: e.key, note: e.note }]));
+    for (const item of normalizeEvidence(service, body.evidence)) merged.set(item.key, item);
+    const now = new Date();
+
+    return {
+      set: {
+        'infoRequest.response': body.message,
+        'infoRequest.respondedAt': now,
+        evidence: [...merged.values()],
+        dueAt: computeDueAt(request.urgency, now),
+        overdue: false,
+      },
+      unset: ['assignedReviewer'],
+      meta: { evidenceKeys: (body.evidence || []).map((e) => e.key) },
+    };
+  });
 }
 
-// TODO (F17, stretch): doctor files an appeal after DENIAL_UPHELD.
-async function appeal(_user, _id) {
-  throw ApiError.notImplemented('appeal');
+/** Doctor asks for a peer-to-peer discussion about a denial. */
+function requestP2P(user, id, body) {
+  return applyTransition(user, id, 'requestP2P', () => ({
+    set: { p2p: { reason: body.reason, requestedAt: new Date() } },
+  }));
+}
+
+/** A reviewer of the same specialty records the P2P result: overturned -> APPROVED, upheld -> DENIAL_UPHELD. */
+function recordP2POutcome(user, id, body) {
+  const action = body.outcome === 'overturned' ? 'p2pOverturn' : 'p2pUphold';
+  return applyTransition(user, id, action, () => ({
+    // Dotted paths keep the doctor's reason and requestedAt.
+    set: { 'p2p.outcome': body.outcome, 'p2p.notes': body.notes, 'p2p.by': user._id, 'p2p.at': new Date() },
+    meta: { outcome: body.outcome },
+  }));
+}
+
+/** Doctor withdraws a DRAFT or a request waiting on their information. */
+function withdraw(user, id) {
+  return applyTransition(user, id, 'withdraw');
+}
+
+/** Doctor files an appeal after the denial is upheld. The appeal itself happens outside ClearAuth. */
+function appeal(user, id) {
+  return applyTransition(user, id, 'appeal');
 }
 
 module.exports = {
