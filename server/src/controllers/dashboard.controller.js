@@ -5,4 +5,8 @@ const hospital = asyncHandler(async (req, res) => {
   res.json(await dashboardService.hospitalDashboard(req.user));
 });
 
-module.exports = { hospital };
+const doctors = asyncHandler(async (req, res) => {
+  res.json(await dashboardService.hospitalDoctors(req.user));
+});
+
+module.exports = { hospital, doctors };

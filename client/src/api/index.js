@@ -31,3 +31,4 @@ export const fileAppeal = (id) => data(http.post(`/requests/${id}/appeal`));
 
 // Hospital admin
 export const getHospitalDashboard = () => data(http.get('/dashboard/hospital'));
+export const getHospitalDoctors = () => data(http.get('/hospital/doctors'));

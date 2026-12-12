@@ -56,6 +56,6 @@ router.post('/requests/:id/appeal', requireRole(DOCTOR), byId, requests.appeal);
 
 // Hospital admin
 router.get('/dashboard/hospital', requireRole(HOSPITAL_ADMIN), dashboard.hospital);
-// TODO (F19, stretch): router.get('/hospital/doctors', requireRole(HOSPITAL_ADMIN), ...)
+router.get('/hospital/doctors', requireRole(HOSPITAL_ADMIN), dashboard.doctors);
 
 module.exports = router;
