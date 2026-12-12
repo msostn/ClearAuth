@@ -1,12 +1,12 @@
 /**
  * Turns an API error into { fields, message } for a form.
- * - VALIDATION_ERROR details: [{ field: 'body.justification', message }] -> fields.justification
+ * - VALIDATION_ERROR / EMAIL_TAKEN details: [{ field: 'body.justification', message }] -> fields.justification
  * - MISSING_EVIDENCE details: [{ key, label }] -> fields['evidence.<key>'] (or fields.justification)
  * Anything else becomes the form-level message.
  */
 export function formErrorsFrom(err) {
   const fields = {};
-  if (err?.code === 'VALIDATION_ERROR' && Array.isArray(err.details)) {
+  if (['VALIDATION_ERROR', 'EMAIL_TAKEN'].includes(err?.code) && Array.isArray(err.details)) {
     for (const { field, message } of err.details) {
       const path = field.replace(/^body\./, '');
       const evidence = path.match(/^evidence\.(\d+)/);

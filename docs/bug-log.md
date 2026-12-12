@@ -18,6 +18,7 @@ The README's "Testing and debugging" section summarises this file.
 | 11 | 5 | Some forms showed Zod's raw wording ("Too small: expected string…") | Manual end-to-end run | `errors.test.js` (readable validation messages) |
 | 12 | 5 | A blocked login returned plain text instead of the error shape | Error-handling test | `rate-limit.test.js` |
 | 13 | 5 | Decision and P2P forms preselected "Approve" / "Overturn" | Manual end-to-end run | `ActionPanel.test.jsx` (preselects no decision) |
+| 14 | 6 | Dashboard tables overflowed their cards on narrow screens | Browser check | Manual: checked card widths in the browser |
 
 ## 1. Unknown routes returned 401
 
@@ -118,3 +119,11 @@ The README's "Testing and debugging" section summarises this file.
   click on the button approved a request. The P2P form preselected "Overturn" the same way.
 - **Fix:** nothing is preselected. Submitting without a choice shows "Choose a decision" (announced with
   `role="alert"`) and sends nothing.
+
+## 14. Dashboard tables overflowed on narrow screens
+
+- **Symptom:** in an 800px-wide window, the dashboard's number column headers ran together ("TOTALOPENOVERDUE")
+  and the By specialty table spilled past its card, cutting off the Refused column. Found while testing Add doctor.
+- **Cause:** right-aligned number columns had no padding, and the tables had no scroll container.
+- **Fix:** padding between number columns, and each table scrolls sideways inside its card. Checked in the browser
+  that neither card overflows. No automated test: jsdom does not lay out pages.

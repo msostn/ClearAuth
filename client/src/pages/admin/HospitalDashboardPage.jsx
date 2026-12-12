@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import * as api from '../../api';
 import useApi from '../../hooks/useApi';
+import AddDoctorForm from '../../components/AddDoctorForm';
 import BarList from '../../components/BarList';
-import { Card, ErrorBanner, Loading, PageHeader, formatDate } from '../../components/ui';
+import { Button, Card, ErrorBanner, Loading, PageHeader, formatDate } from '../../components/ui';
 import { STATUS_META } from '../../constants/workflow';
 
 const TONE = {
@@ -38,6 +40,8 @@ const hours = (n) => (n === null || n === undefined ? '—' : n >= 48 ? `${Math.
 export default function HospitalDashboardPage() {
   const dash = useApi(() => api.getHospitalDashboard(), []);
   const docs = useApi(() => api.getHospitalDoctors(), []);
+  const [adding, setAdding] = useState(false);
+  const [added, setAdded] = useState(null);
 
   if (dash.loading && !dash.data) return <Loading />;
   if (dash.error) return <ErrorBanner error={dash.error} onRetry={dash.reload} />;
@@ -89,43 +93,70 @@ export default function HospitalDashboardPage() {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <Card title="By specialty">
+          <div className="overflow-x-auto">
           <table className="min-w-full text-sm">
             <thead>
               <tr className="text-left text-xs uppercase tracking-wide text-slate-500">
                 <th className="py-1.5 font-semibold">Specialty</th>
-                <th className="py-1.5 text-right font-semibold">Total</th>
-                <th className="py-1.5 text-right font-semibold">Open</th>
-                <th className="py-1.5 text-right font-semibold">Overdue</th>
-                <th className="py-1.5 text-right font-semibold">Approved</th>
-                <th className="py-1.5 text-right font-semibold">Refused</th>
+                <th className="py-1.5 pl-3 text-right font-semibold">Total</th>
+                <th className="py-1.5 pl-3 text-right font-semibold">Open</th>
+                <th className="py-1.5 pl-3 text-right font-semibold">Overdue</th>
+                <th className="py-1.5 pl-3 text-right font-semibold">Approved</th>
+                <th className="py-1.5 pl-3 text-right font-semibold">Refused</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 tabular-nums">
               {bySpecialty.map((s) => (
                 <tr key={s.specialty}>
                   <td className="py-2">{s.specialty}</td>
-                  <td className="py-2 text-right">{s.total}</td>
-                  <td className="py-2 text-right">{s.open}</td>
-                  <td className={`py-2 text-right ${s.overdue ? 'font-semibold text-red-700' : ''}`}>{s.overdue}</td>
-                  <td className="py-2 text-right">{s.approved}</td>
-                  <td className="py-2 text-right">{s.refused}</td>
+                  <td className="py-2 pl-3 text-right">{s.total}</td>
+                  <td className="py-2 pl-3 text-right">{s.open}</td>
+                  <td className={`py-2 pl-3 text-right ${s.overdue ? 'font-semibold text-red-700' : ''}`}>{s.overdue}</td>
+                  <td className="py-2 pl-3 text-right">{s.approved}</td>
+                  <td className="py-2 pl-3 text-right">{s.refused}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          </div>
         </Card>
 
-        <Card title="Doctors">
+        <Card
+          title="Doctors"
+          actions={
+            !adding && (
+              <Button variant="secondary" onClick={() => { setAdding(true); setAdded(null); }}>
+                Add doctor
+              </Button>
+            )
+          }
+        >
+          {adding && (
+            <AddDoctorForm
+              onCancel={() => setAdding(false)}
+              onAdded={(doctor) => {
+                setAdding(false);
+                setAdded(doctor);
+                docs.reload();
+              }}
+            />
+          )}
+          {added && (
+            <p role="status" className="mb-4 rounded-md bg-teal-50 px-4 py-3 text-sm text-teal-800">
+              {added.name} was added. They can sign in as <strong>{added.email}</strong> with the temporary password you set.
+            </p>
+          )}
           <ErrorBanner error={docs.error} onRetry={docs.reload} />
           {docs.data && (
-            <table className="min-w-full text-sm">
+            <div className="overflow-x-auto">
+          <table className="min-w-full text-sm">
               <thead>
                 <tr className="text-left text-xs uppercase tracking-wide text-slate-500">
                   <th className="py-1.5 font-semibold">Doctor</th>
-                  <th className="py-1.5 text-right font-semibold">Total</th>
-                  <th className="py-1.5 text-right font-semibold">Open</th>
-                  <th className="py-1.5 text-right font-semibold">Waiting on them</th>
-                  <th className="py-1.5 text-right font-semibold">Overdue</th>
+                  <th className="py-1.5 pl-3 text-right font-semibold">Total</th>
+                  <th className="py-1.5 pl-3 text-right font-semibold">Open</th>
+                  <th className="py-1.5 pl-3 text-right font-semibold">Waiting on them</th>
+                  <th className="py-1.5 pl-3 text-right font-semibold">Overdue</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 tabular-nums">
@@ -135,14 +166,15 @@ export default function HospitalDashboardPage() {
                       {d.name}
                       <span className="block text-xs text-slate-500">{d.specialty}</span>
                     </td>
-                    <td className="py-2 text-right">{d.total}</td>
-                    <td className="py-2 text-right">{d.open}</td>
-                    <td className="py-2 text-right">{d.pendingInfo}</td>
-                    <td className={`py-2 text-right ${d.overdue ? 'font-semibold text-red-700' : ''}`}>{d.overdue}</td>
+                    <td className="py-2 pl-3 text-right">{d.total}</td>
+                    <td className="py-2 pl-3 text-right">{d.open}</td>
+                    <td className="py-2 pl-3 text-right">{d.pendingInfo}</td>
+                    <td className={`py-2 pl-3 text-right ${d.overdue ? 'font-semibold text-red-700' : ''}`}>{d.overdue}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
+          </div>
           )}
         </Card>
       </div>

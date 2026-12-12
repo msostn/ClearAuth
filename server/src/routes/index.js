@@ -6,6 +6,7 @@ const { authenticate, requireRole } = require('../middleware/auth');
 const { idParams } = require('../validators/common');
 const { loginBody } = require('../validators/auth.validators');
 const v = require('../validators/request.validators');
+const { createDoctorBody } = require('../validators/hospital.validators');
 const { ROLES } = require('../domain/constants');
 
 const auth = require('../controllers/auth.controller');
@@ -13,6 +14,7 @@ const catalog = require('../controllers/catalog.controller');
 const patients = require('../controllers/patient.controller');
 const requests = require('../controllers/request.controller');
 const dashboard = require('../controllers/dashboard.controller');
+const hospital = require('../controllers/hospital.controller');
 
 const { DOCTOR, REVIEWER, HOSPITAL_ADMIN } = ROLES;
 const router = express.Router();
@@ -67,5 +69,6 @@ router.post('/requests/:id/appeal', requireRole(DOCTOR), byId, requests.appeal);
 // Hospital admin
 router.get('/dashboard/hospital', requireRole(HOSPITAL_ADMIN), dashboard.hospital);
 router.get('/hospital/doctors', requireRole(HOSPITAL_ADMIN), dashboard.doctors);
+router.post('/hospital/doctors', requireRole(HOSPITAL_ADMIN), validate({ body: createDoctorBody }), hospital.createDoctor);
 
 module.exports = router;

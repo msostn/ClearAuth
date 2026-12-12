@@ -3,9 +3,8 @@ import * as api from '../../api';
 import useApi from '../../hooks/useApi';
 import RequestTable from '../../components/RequestTable';
 import { EmptyState, ErrorBanner, Loading, PageHeader, Pager } from '../../components/ui';
-import { STATUS_META } from '../../constants/workflow';
+import { STATUS_META, SPECIALTIES } from '../../constants/workflow';
 
-const SPECIALTIES = ['Orthopedics', 'Cardiology', 'Pulmonology'];
 
 /** Every submitted request at the admin's hospital. Filters live in the URL, so dashboard links can set them. */
 export default function AllRequestsPage() {

@@ -70,3 +70,6 @@ export const PATIENT_EXPLANATIONS = {
   APPEAL_FILED: 'An appeal was filed. Your plan will send you a written decision.',
   WITHDRAWN: 'Your doctor withdrew this request. No decision will be made.',
 };
+
+// Matches SPECIALTIES in server/src/domain/constants.js.
+export const SPECIALTIES = ['Orthopedics', 'Cardiology', 'Pulmonology'];

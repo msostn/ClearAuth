@@ -1,3 +1,4 @@
+import { SPECIALTIES } from '../../constants/workflow';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as api from '../../api';
@@ -11,7 +12,6 @@ const TABS = [
   { queue: 'mine', label: 'My reviews', empty: 'You have no requests in review.' },
   { queue: 'p2p', label: 'Peer-to-peer', empty: 'No peer-to-peer requests waiting.' },
 ];
-const SPECIALTIES = ['Orthopedics', 'Cardiology', 'Pulmonology'];
 
 export default function ReviewQueuePage() {
   const { user } = useAuth();

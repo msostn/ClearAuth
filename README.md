@@ -27,7 +27,7 @@ and the patient can follow their own request in plain language.
 | --- | --- |
 | **Doctor** | Create a request from a service catalog that lists the evidence the plan expects; save drafts; submit (blocked until every evidence item and the justification are filled in); answer information requests; ask for a peer-to-peer review after a denial; appeal; withdraw. |
 | **Plan reviewer** | Work a queue filtered to their specialty, overdue first; claim a request; approve, ask for more information, or deny with a reason, the criteria used and an explanation; record the outcome of a peer-to-peer call. |
-| **Hospital admin** | Dashboard of open, overdue and due-soon requests, approval rate, time to decision, denial reasons and peer-to-peer results; tables by specialty and by doctor; a filterable list of every submitted request. |
+| **Hospital admin** | Dashboard of open, overdue and due-soon requests, approval rate, time to decision, denial reasons and peer-to-peer results; tables by specialty and by doctor; a filterable list of every submitted request; **add doctors** to their own hospital with a temporary password. |
 | **Patient** | See their own requests with plain-language status and next step; no clinical notes, reviewer names or internal codes. |
 
 Rules the server enforces, whatever the client sends:
@@ -39,6 +39,8 @@ Rules the server enforces, whatever the client sends:
 - **Safe retries:** submit accepts an `Idempotency-Key`, so a retried click submits once.
 - **Audit trail:** every change writes one event to a timeline that cannot be edited.
 - **Privacy by role:** each role gets its own view of a request; patients never see drafts.
+- **No self-sign-up:** accounts are created by the organisation that vouches for the person. A hospital admin can
+  add doctors only to their own hospital, and only as doctors; the role and hospital come from the admin's account.
 
 ## Tech stack
 
@@ -90,13 +92,16 @@ npm run dev                           # API on :5000, web on :5173
 
 Open http://localhost:5173 and use a demo account button on the login page.
 
+If port 5000 is taken, set `PORT` in `server/.env` and start the client with `API_URL` pointing at it
+(for example `API_URL=http://localhost:5001`), so the Vite proxy forwards `/api` there.
+
 ## Tests
 
 ```bash
 npm test            # server then client, both on Vitest
 ```
 
-The server tests start an in-memory MongoDB, so no database is needed to run them. 103 server and 23 client
+The server tests start an in-memory MongoDB, so no database is needed to run them. 109 server and 26 client
 tests; [docs/testing.md](docs/testing.md) lists what they cover, the manual end-to-end run, and which tests were
 checked by breaking the code on purpose.
 
@@ -190,5 +195,6 @@ All 11 Code0 tasks are in [docs/code0-log.md](docs/code0-log.md), and every bug 
 - Creating a request and its first audit event are not one transaction (needs a replica set).
 - Sending `evidence` on an edit replaces the whole list; lists page with `skip`, not cursors.
 - The login rate limit counts per server process.
+- New doctors are not forced to change their temporary password, and accounts cannot be deactivated from the UI.
 
 Details and reasons: [docs/testing.md](docs/testing.md#known-limitations).

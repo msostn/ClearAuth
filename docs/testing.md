@@ -6,13 +6,13 @@ How ClearAuth was tested, what the tests cover, and what they do not.
 
 ```bash
 npm test                 # server then client
-cd server && npm test    # 103 tests, starts an in-memory MongoDB (no database needed)
-cd client && npm test    # 23 tests, jsdom
+cd server && npm test    # 109 tests, starts an in-memory MongoDB (no database needed)
+cd client && npm test    # 26 tests, jsdom
 ```
 
 ## What the automated tests cover
 
-### Server (Vitest + Supertest + mongodb-memory-server), 103 tests
+### Server (Vitest + Supertest + mongodb-memory-server), 109 tests
 
 | File | What it proves |
 | --- | --- |
@@ -23,14 +23,16 @@ cd client && npm test    # 23 tests, jsdom
 | `requests.test.js` | Scoping across hospitals, malformed ids, the overdue job, events cannot be edited. |
 | `dashboard.test.js` | Every dashboard number from known data, empty hospitals (zeros, not NaN), the Overdue tile matches its list, the doctors table, and the demo seed. |
 | `errors.test.js` | Malformed JSON, oversized bodies, NoSQL-injection-shaped input, unknown query parameters, forged/unsigned/expired tokens, deleted users, a token that claims the wrong role, 500s that hide internals, database errors mapped to the standard shape, security headers, and readable validation messages. |
+| `hospital-staff.test.js` | Admins add doctors: the new doctor can sign in; a role or hospital in the body is refused; a taken email (any case) gets `409 EMAIL_TAKEN` on the field, also when two admins add it at once; password rules; admins only. |
 | `rate-limit.test.js` | The 51st login attempt in 15 minutes gets 429, even with the right password. |
 
-### Client (Vitest + Testing Library), 23 tests
+### Client (Vitest + Testing Library), 26 tests
 
 | File | What it proves |
 | --- | --- |
 | `ActionPanel.test.jsx` | Only server-allowed actions are shown; no decision is preselected; a denial sends reason, criteria and notes; server errors land on the right field; a 409 reloads the page with a notice; withdraw asks first. |
 | `NewRequestPage.test.jsx` | Missing evidence is flagged before anything is sent (and announced to screen readers); only the current service's evidence is sent; a failed submit keeps the saved draft and its errors. |
+| `AddDoctorForm.test.jsx` | Every field is checked before sending (and announced); the body is trimmed; a taken email lands under the Email field. |
 | `AuthContext.test.jsx` | A saved session is restored; a 401 signs out; a 502 keeps the user signed in. |
 | `helpers.test.jsx`, `badges.test.jsx` | Deadline wording ("Due in 2d 23h", "Clock paused", "Overdue"), server errors mapped onto form fields. |
 
@@ -49,6 +51,7 @@ the code on purpose, confirmed the test failed, and restored the code:
 | Readable validation messages | Old validators | All 5 cases fail |
 | No preselected decision | Old action panel | Both tests fail |
 | Duplicate-key mapping | Disabled the `11000` branch | Test fails |
+| Simultaneous add-doctor race | Removed the duplicate-key catch in `createDoctor` | Test fails (generic `DUPLICATE` instead of `EMAIL_TAKEN`) |
 
 ## Manual end-to-end run
 
@@ -68,6 +71,7 @@ fixes noted.
 | Reviewer | Record a P2P outcome | Nothing preselected (**bug 13**); overturn approves the request |
 | Hospital admin | Dashboard numbers; Overdue tile → list | Numbers match the seed; tile and list agree (**bug 7**) |
 | Patient | List and detail | Plain language; no evidence, notes, deadline after a decision, or reviewer names (**bug 10**) |
+| Hospital admin | Add a doctor: empty form, a taken email in other letter case, then a new one; sign in as them | Field errors; taken email flagged on its field; doctor listed and can sign in (**bug 14** found here) |
 | Any | API stopped while the app is open | "Cannot reach the server" with Try again; still signed in (**bug 9**) |
 
 Not tested manually: screen readers (only checked through accessible names and `role="alert"` in tests),
