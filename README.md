@@ -134,7 +134,7 @@ library claims against official docs; used `git status`/`git diff` after any AI 
 All 11 Code0 tasks are in [docs/code0-log.md](docs/code0-log.md), and every bug found is in
 [docs/bug-log.md](docs/bug-log.md). Five of them:
 
-### 1. Understand the request flow (Phase 0)
+### 1. Understand the request flow 
 
 - **Asked:** how `assertTransition` decides whether a user may act, and what happens when a doctor opens another
   hospital's request.
@@ -143,7 +143,7 @@ All 11 Code0 tasks are in [docs/code0-log.md](docs/code0-log.md), and every bug 
   from the routes and service; a search showed it was not called anywhere yet.
 - **Outcome:** understood the request path before building on it. No code changed.
 
-### 2. Add a missing test, and prove it works (Phase 1)
+### 2. Add a missing test, and prove it works 
 
 - **Asked:** which cases the draft tests miss.
 - **Code0:** five gaps; it wrote a test for the most important one: a draft submitted while someone is editing it
@@ -152,7 +152,7 @@ All 11 Code0 tasks are in [docs/code0-log.md](docs/code0-log.md), and every bug 
   test protects and confirmed the test fails, then restored it and checked with `git diff`.
 - **Outcome:** a race-condition test that is known to catch the bug. The other four gaps were closed in Phase 5.
 
-### 3. Explain the Zod 4 urgency bug (Phase 2)
+### 3. Explain the Zod 4 urgency bug 
 
 - **Asked:** why editing a draft turned urgent requests into standard ones.
 - **Code0:** correct cause: in Zod 4, `.partial()` keeps a field's default, so a missing `urgency` became
@@ -162,7 +162,7 @@ All 11 Code0 tasks are in [docs/code0-log.md](docs/code0-log.md), and every bug 
   replaced, and offered a fix that was no longer needed.
 - **Outcome:** no change needed; lesson: make sure the AI is reading the current file.
 
-### 4. Review submit for retry edge cases (Phase 2)
+### 4. Review submit for retry edge cases 
 
 - **Asked:** for idempotency edge cases in `submit`.
 - **Code0:** tested the cases with a temporary test file, then deleted it; found that a retry arriving after an
@@ -171,7 +171,7 @@ All 11 Code0 tasks are in [docs/code0-log.md](docs/code0-log.md), and every bug 
   `409`, telling the client a submit that succeeded had failed.
 - **Outcome:** behaviour kept on purpose, explained in a code comment, and locked in by a test.
 
-### 5. Find gaps in the error-handling tests (Phase 5)
+### 5. Find gaps in the error-handling tests 
 
 - **Asked:** which error cases `errors.test.js` misses.
 - **Code0:** four gaps, plus a note that one helper was now dead code.
