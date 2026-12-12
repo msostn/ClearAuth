@@ -145,8 +145,21 @@ describe('GET /api/requests (list)', () => {
     const total = async (user) => (await api(user).get('/api/requests')).body.total;
     expect(await total(doctorA)).toBe(1);
     expect(await total(admin)).toBe(2);
-    expect(await total(patient)).toBe(1);
+    expect(await total(patient)).toBe(0); // their only request is still a draft
     expect(await total(reviewer)).toBe(2); // the two submitted ones, never the draft
+  });
+
+  it('patients never see drafts, in the list or by id (404)', async () => {
+    const doctor = await createUser(ROLES.DOCTOR);
+    const patient = await createUser(ROLES.PATIENT);
+    const draft = await createRequestDoc({ doctor, patient });
+    await createRequestDoc({ doctor, patient, status: STATUSES.SUBMITTED, submittedAt: new Date(), dueAt: new Date() });
+
+    const list = await api(patient).get('/api/requests');
+    expect(list.body.total).toBe(1);
+    expect(list.body.items[0].status).toBe(STATUSES.SUBMITTED);
+    expect((await api(patient).get(`/api/requests/${draft._id}`)).status).toBe(404);
+    expect((await api(patient).get(`/api/requests/${draft._id}/events`)).status).toBe(404);
   });
 
   it('reviewer queue=unclaimed lists SUBMITTED only, overdue first, then soonest deadline', async () => {
@@ -280,7 +293,7 @@ describe('GET /api/requests/:id/events (timeline)', () => {
   it('hides event meta from patients', async () => {
     const doctor = await createUser(ROLES.DOCTOR);
     const patient = await createUser(ROLES.PATIENT);
-    const pa = await createRequestDoc({ doctor, patient });
+    const pa = await createRequestDoc({ doctor, patient, status: STATUSES.SUBMITTED, submittedAt: new Date(), dueAt: new Date() });
     await Event.create({ request: pa._id, actor: doctor._id, role: doctor.role, action: 'create', meta: { note: 'internal' } });
 
     const res = await api(patient).get(`/api/requests/${pa._id}/events`);

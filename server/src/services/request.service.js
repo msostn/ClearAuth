@@ -39,7 +39,7 @@ const sameId = (a, b) => Boolean(a && b) && String(idOf(a)) === String(idOf(b));
  * - doctor:         requests they created
  * - hospital_admin: requests at their hospital
  * - reviewer:       anything ever submitted (never drafts)
- * - patient:        their own requests
+ * - patient:        their own requests once submitted (never drafts)
  */
 function scopeFilter(user) {
   switch (user.role) {
@@ -50,7 +50,7 @@ function scopeFilter(user) {
     case ROLES.REVIEWER:
       return { submittedAt: { $exists: true } };
     case ROLES.PATIENT:
-      return { patient: user._id };
+      return { patient: user._id, submittedAt: { $exists: true } };
     default:
       throw ApiError.forbidden();
   }
