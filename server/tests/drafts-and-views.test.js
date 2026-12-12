@@ -382,3 +382,97 @@ describe('GET /api/requests/:id/events (timeline)', () => {
     expect(res.status).toBe(404);
   });
 });
+
+// Phase 5: the four gaps Code0 listed in log entry 4.
+describe('gaps from Code0 log entry 4', () => {
+  it('a draft’s patient can be changed, but only to a real patient', async () => {
+    const doctor = await createUser(ROLES.DOCTOR);
+    const draft = await createRequestDoc({ doctor });
+    const newPatient = await createUser(ROLES.PATIENT);
+    const notAPatient = await createUser(ROLES.REVIEWER);
+
+    const ok = await api(doctor).patch(`/api/requests/${draft._id}`, { patientId: String(newPatient._id) });
+    expect(ok.status).toBe(200);
+    expect(String((await PriorAuthRequest.findById(draft._id)).patient)).toBe(String(newPatient._id));
+
+    const bad = await api(doctor).patch(`/api/requests/${draft._id}`, { patientId: String(notAPatient._id) });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.code).toBe('INVALID_PATIENT');
+    expect(String((await PriorAuthRequest.findById(draft._id)).patient)).toBe(String(newPatient._id));
+  });
+
+  it('sending evidence on an edit replaces the whole list (documented limitation)', async () => {
+    const doctor = await createUser(ROLES.DOCTOR);
+    const draft = await createRequestDoc({
+      doctor,
+      evidence: [
+        { key: 'prior_xray', note: 'X-ray note' },
+        { key: 'physical_exam', note: 'Exam note' },
+      ],
+    });
+    const res = await api(doctor).patch(`/api/requests/${draft._id}`, {
+      evidence: [{ key: 'symptom_duration', note: '8 weeks' }],
+    });
+    expect(res.status).toBe(200);
+    // The form always sends every item, so this is safe from the UI; an API client must do the same.
+    expect(res.body.request.evidence.map((e) => e.key)).toEqual(['symptom_duration']);
+  });
+
+  it('list filters: status, specialty and overdue narrow the results and combine', async () => {
+    const doctor = await createUser(ROLES.DOCTOR);
+    const past = new Date(Date.now() - 3600e3);
+    const submitted = (fields) => createRequestDoc({ doctor, submittedAt: past, dueAt: new Date(Date.now() + 864e5), ...fields });
+    await submitted({ status: STATUSES.SUBMITTED });
+    await submitted({ status: STATUSES.SUBMITTED, overdue: true, dueAt: past });
+    await submitted({ status: STATUSES.IN_REVIEW, specialty: 'Cardiology', serviceCode: 'NUC_STRESS' });
+    await submitted({ status: STATUSES.APPROVED, overdue: true, dueAt: past }); // decided late: not "overdue"
+
+    const count = async (qs) => (await api(doctor).get(`/api/requests?${qs}`)).body.total;
+    expect(await count('status=SUBMITTED')).toBe(2);
+    expect(await count('specialty=Cardiology')).toBe(1);
+    expect(await count('overdue=true')).toBe(1);
+    expect(await count('overdue=true&status=APPROVED')).toBe(1); // an explicit status still wins
+    expect(await count('overdue=false')).toBe(2);
+    expect(await count('status=SUBMITTED&specialty=Cardiology')).toBe(0);
+
+    const bad = await api(doctor).get('/api/requests?status=NOT_A_STATUS');
+    expect(bad.status).toBe(400);
+  });
+
+  it('reviewer queue=p2p lists only requests waiting for a peer-to-peer outcome', async () => {
+    const reviewer = await createUser(ROLES.REVIEWER);
+    const base = { submittedAt: new Date(), dueAt: new Date() };
+    const p2p = await createRequestDoc({ ...base, status: STATUSES.P2P_REQUESTED, p2p: { reason: 'r', requestedAt: new Date() } });
+    await createRequestDoc({ ...base, status: STATUSES.DENIED });
+
+    const res = await api(reviewer).get('/api/requests?queue=p2p');
+    expect(res.body.items.map((r) => r._id)).toEqual([String(p2p._id)]);
+  });
+
+  it('patients see when a P2P was requested and its outcome, but not the doctor’s reason or reviewer notes', async () => {
+    const doctor = await createUser(ROLES.DOCTOR);
+    const patient = await createUser(ROLES.PATIENT);
+    const reviewer = await createUser(ROLES.REVIEWER);
+    const pa = await createRequestDoc({
+      doctor,
+      patient,
+      status: STATUSES.APPROVED,
+      submittedAt: new Date(),
+      dueAt: new Date(),
+      p2p: {
+        reason: 'Doctor’s private argument',
+        requestedAt: new Date(),
+        outcome: 'overturned',
+        notes: 'Reviewer’s private call notes',
+        by: reviewer._id,
+        at: new Date(),
+      },
+    });
+
+    const view = (await api(patient).get(`/api/requests/${pa._id}`)).body.request;
+    expect(view.p2p).toEqual({ requestedAt: expect.any(String), outcome: 'overturned', at: expect.any(String) });
+
+    const doctorView = (await api(doctor).get(`/api/requests/${pa._id}`)).body.request;
+    expect(doctorView.p2p.reason).toBe('Doctor’s private argument');
+  });
+});

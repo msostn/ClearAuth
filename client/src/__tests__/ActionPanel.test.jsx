@@ -27,6 +27,26 @@ describe('ActionPanel', () => {
     expect(screen.getByText('Only a Orthopedics reviewer can deny this request.')).toBeInTheDocument();
   });
 
+  it('preselects no decision: submitting without a choice asks for one and sends nothing', async () => {
+    renderPanel({ ...base, status: 'IN_REVIEW', availableActions: ['approve', 'requestInfo', 'deny'] });
+    expect(screen.getByLabelText('Approve')).not.toBeChecked();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Record decision' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose a decision');
+    expect(api.decideRequest).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByLabelText('Approve'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('preselects no P2P outcome either', () => {
+    renderPanel({ ...base, status: 'P2P_REQUESTED', availableActions: ['p2pOverturn', 'p2pUphold'] });
+    fireEvent.change(screen.getByLabelText('Call notes'), { target: { value: 'Discussed the exam findings' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Record outcome' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose the outcome of the call');
+    expect(api.recordP2POutcome).not.toHaveBeenCalled();
+  });
+
   it('explains who the request is waiting on when the user has no actions', () => {
     renderPanel({ ...base, status: 'PENDING_INFO', availableActions: [] });
     expect(screen.getByText('Waiting for the doctor to send the requested information.')).toBeInTheDocument();
@@ -52,7 +72,7 @@ describe('ActionPanel', () => {
   });
 
   it('shows server validation messages next to the field', async () => {
-    api.requestP2P.mockRejectedValue({ code: 'VALIDATION_ERROR', message: 'Request validation failed', details: [{ field: 'body.reason', message: 'Too short' }] });
+    api.requestP2P.mockRejectedValue({ code: 'VALIDATION_ERROR', message: 'Some fields need attention', details: [{ field: 'body.reason', message: 'Too short' }] });
     const onDone = renderPanel({ ...base, status: 'DENIED', availableActions: ['requestP2P'] });
 
     fireEvent.change(screen.getByLabelText('Why should the decision be discussed?'), { target: { value: 'x' } });

@@ -71,7 +71,9 @@ Open http://localhost:5173 and use a demo account button on the login page.
 npm test            # server then client, both on Vitest
 ```
 
-The server tests start an in-memory MongoDB, so no database is needed to run them.
+The server tests start an in-memory MongoDB, so no database is needed to run them. 100 server and 23 client
+tests; [docs/testing.md](docs/testing.md) lists what they cover, the manual end-to-end run, and which tests were
+checked by breaking the code on purpose.
 
 ## Screenshots
 
@@ -95,3 +97,8 @@ The server tests start an in-memory MongoDB, so no database is needed to run the
 - Screens refresh on a timer, not with live sockets.
 - P2P outcome is recorded after the call; there is no scheduling.
 - Answering an info request restarts the deadline clock (simplification).
+- Creating a request and its first audit event are not one transaction (needs a replica set).
+- Sending `evidence` on an edit replaces the whole list; lists page with `skip`, not cursors.
+- The login rate limit counts per server process.
+
+Details and reasons: [docs/testing.md](docs/testing.md#known-limitations).

@@ -24,7 +24,7 @@ const validate = (schemas) => (req, _res, next) => {
   }
 
   if (issues.length) {
-    return next(ApiError.badRequest('VALIDATION_ERROR', 'Request validation failed', issues));
+    return next(ApiError.badRequest('VALIDATION_ERROR', 'Some fields need attention', issues));
   }
   return next();
 };

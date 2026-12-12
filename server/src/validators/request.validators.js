@@ -1,12 +1,12 @@
 const { z } = require('zod');
-const { objectId } = require('./common');
+const { objectId, text } = require('./common');
 const { STATUSES, URGENCY, DENIAL_REASONS, SPECIALTIES } = require('../domain/constants');
 const { SERVICES } = require('../domain/serviceCatalog');
 
 const serviceCode = z.enum(SERVICES.map((s) => s.code));
 const evidenceItem = z.object({
   key: z.string().trim().min(1),
-  note: z.string().trim().min(3, 'Evidence note is too short').max(2000),
+  note: text(3, 2000, 'Evidence note is too short'),
 });
 
 const draftFields = {
@@ -49,28 +49,28 @@ const decisionBody = z.discriminatedUnion('outcome', [
   z.object({
     outcome: z.literal('deny'),
     reasonCode: z.enum(Object.keys(DENIAL_REASONS), { error: 'Choose a denial reason' }),
-    criteria: z.string().trim().min(5, 'Cite the criteria used').max(500),
-    notes: z.string().trim().min(5, 'Explain the denial').max(2000),
+    criteria: text(5, 500, 'Cite the criteria used'),
+    notes: text(5, 2000, 'Explain the denial'),
   }),
   z.object({
     outcome: z.literal('request_info'),
-    message: z.string().trim().min(5, 'Say what information is needed').max(2000),
+    message: text(5, 2000, 'Say what information is needed'),
   }),
 ]);
 
 const respondBody = z
   .object({
-    message: z.string().trim().min(5).max(2000),
+    message: text(5, 2000, 'Answer the reviewer’s question'),
     evidence: z.array(evidenceItem).max(20).optional(),
   })
   .strict();
 
-const p2pRequestBody = z.object({ reason: z.string().trim().min(5).max(2000) }).strict();
+const p2pRequestBody = z.object({ reason: text(5, 2000, 'Say why the decision should be discussed') }).strict();
 
 const p2pOutcomeBody = z
   .object({
-    outcome: z.enum(['overturned', 'upheld']),
-    notes: z.string().trim().min(5).max(2000),
+    outcome: z.enum(['overturned', 'upheld'], { error: 'Choose the outcome of the call' }),
+    notes: text(5, 2000, 'Summarise the call'),
   })
   .strict();
 

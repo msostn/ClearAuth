@@ -15,6 +15,9 @@ The README's "Testing and debugging" section summarises this file.
 | 8 | 4 | Field hints were read as part of the field's name | Client test | `ActionPanel.test.jsx` (fields found by label) |
 | 9 | 4 | A 502 while the server restarted logged the user out | Browser check | `AuthContext.test.jsx` (keeps the token) |
 | 10 | 4 | Patients could see the reviewer's name in the timeline | Browser check | `drafts-and-views.test.js` (Your health plan) |
+| 11 | 5 | Some forms showed Zod's raw wording ("Too small: expected string…") | Manual end-to-end run | `errors.test.js` (readable validation messages) |
+| 12 | 5 | A blocked login returned plain text instead of the error shape | Error-handling test | `rate-limit.test.js` |
+| 13 | 5 | Decision and P2P forms preselected "Approve" / "Overturn" | Manual end-to-end run | `ActionPanel.test.jsx` (preselects no decision) |
 
 ## 1. Unknown routes returned 401
 
@@ -91,3 +94,27 @@ The README's "Testing and debugging" section summarises this file.
 - **Symptom:** a patient's timeline showed "Dr. Alan Brooks · Plan reviewer", although the request view hides the
   assigned reviewer from patients.
 - **Fix:** for patients, the events API shows reviewer actions as "Your health plan".
+
+## 11. Raw Zod messages in forms
+
+- **Symptom:** an empty peer-to-peer reason showed "Too small: expected string to have >=5 characters" under the
+  field, and the banner said "Request validation failed".
+- **Cause:** bug 6's fix gave the denial form custom messages, but three other forms (answer, P2P request, P2P
+  outcome) still used Zod's defaults, and a missing field gave "expected string, received undefined".
+- **Fix:** one `text(min, max, prompt)` helper in `validators/common.js` sets readable messages for missing,
+  too-short and too-long text, and every free-text field uses it. The banner now says "Some fields need
+  attention". A test checks five forms for any Zod wording; it fails on the old validators.
+
+## 12. Rate-limited logins broke the error shape
+
+- **Symptom:** the 51st login attempt returned `429` with a plain-text body, so the client could not show it.
+- **Cause:** `express-rate-limit` sends its own response unless given a handler.
+- **Fix:** its handler passes a `RATE_LIMITED` `ApiError` to the error middleware, like every other error. The
+  test lives in its own file because the limiter's counter is shared by everything that imports the routes.
+
+## 13. Decisions were preselected
+
+- **Symptom:** the reviewer's decision form opened with "Approve" selected, and approval needs no notes, so one
+  click on the button approved a request. The P2P form preselected "Overturn" the same way.
+- **Fix:** nothing is preselected. Submitting without a choice shows "Choose a decision" (announced with
+  `role="alert"`) and sends nothing.

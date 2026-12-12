@@ -1,5 +1,6 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
+const ApiError = require('../utils/ApiError');
 const validate = require('../middleware/validate');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { idParams } = require('../validators/common');
@@ -17,7 +18,16 @@ const { DOCTOR, REVIEWER, HOSPITAL_ADMIN } = ROLES;
 const router = express.Router();
 
 // Brute-force protection on login.
-const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 50, standardHeaders: true, legacyHeaders: false });
+// 50 login attempts per IP per 15 minutes. The handler sends the block through the error middleware,
+// so it arrives in the standard { error: { code, message } } shape like every other error.
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 50,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (_req, _res, next) =>
+    next(new ApiError(429, 'RATE_LIMITED', 'Too many sign-in attempts. Try again in 15 minutes.')),
+});
 
 router.get('/health', (_req, res) => res.json({ status: 'ok' }));
 

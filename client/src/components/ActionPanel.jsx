@@ -73,6 +73,13 @@ function ConfirmButton({ label, confirmText, variant = 'secondary', onConfirm, b
   );
 }
 
+// Shown when a radio group was left empty. role="alert" so screen readers hear it at once.
+const ChoiceError = ({ children }) => (
+  <p role="alert" className="mt-1 text-xs text-red-600">
+    {children}
+  </p>
+);
+
 function DecisionForm({ request, reasons, action }) {
   const allowed = request.availableActions;
   const options = [
@@ -80,12 +87,23 @@ function DecisionForm({ request, reasons, action }) {
     allowed.includes('requestInfo') && ['request_info', 'Ask for more information'],
     allowed.includes('deny') && ['deny', 'Deny'],
   ].filter(Boolean);
-  const [outcome, setOutcome] = useState(options[0][0]);
+  // Nothing is preselected: approval needs no notes, so a default of "Approve" would let one
+  // stray click decide a request. The reviewer must pick.
+  const [outcome, setOutcome] = useState('');
+  const [missingChoice, setMissingChoice] = useState(false);
   const [form, setForm] = useState({ notes: '', reasonCode: '', criteria: '', message: '' });
   const set = (field) => (e) => setForm((f) => ({ ...f, [field]: e.target.value }));
+  const choose = (value) => {
+    setOutcome(value);
+    setMissingChoice(false);
+  };
 
   const submit = (e) => {
     e.preventDefault();
+    if (!outcome) {
+      setMissingChoice(true);
+      return;
+    }
     const body =
       outcome === 'approve'
         ? { outcome, ...(form.notes.trim() && { notes: form.notes.trim() }) }
@@ -102,11 +120,12 @@ function DecisionForm({ request, reasons, action }) {
         <div className="mt-1 space-y-1 text-sm">
           {options.map(([value, label]) => (
             <label key={value} className="flex items-center gap-2">
-              <input type="radio" name="outcome" value={value} checked={outcome === value} onChange={() => setOutcome(value)} />
+              <input type="radio" name="outcome" value={value} checked={outcome === value} onChange={() => choose(value)} />
               {label}
             </label>
           ))}
         </div>
+        {missingChoice && <ChoiceError>Choose a decision</ChoiceError>}
         {!allowed.includes('deny') && (
           <p className="mt-2 text-xs text-slate-500">
             Only a {request.specialty} reviewer can deny this request.
@@ -133,20 +152,20 @@ function DecisionForm({ request, reasons, action }) {
         </>
       )}
       <Button type="submit" variant={outcome === 'deny' ? 'danger' : 'primary'} disabled={action.busy} className="w-full">
-        {action.busy ? 'Saving…' : options.find(([v]) => v === outcome)[1]}
+        {action.busy ? 'Saving…' : (options.find(([v]) => v === outcome)?.[1] ?? 'Record decision')}
       </Button>
     </form>
   );
 }
 
-function TextForm({ label, hint, buttonLabel, field = 'message', onSubmit, action, children }) {
+function TextForm({ label, hint, buttonLabel, field = 'message', onSubmit, check = () => true, action, children }) {
   const [text, setText] = useState('');
   return (
     <form
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
-        onSubmit(text);
+        if (check()) onSubmit(text);
       }}
       className="space-y-3"
     >
@@ -193,25 +212,35 @@ function RespondForm({ request, services, action }) {
 }
 
 function P2POutcomeForm({ request, action }) {
-  const [outcome, setOutcome] = useState('overturned');
+  const [outcome, setOutcome] = useState(''); // no default, for the same reason as DecisionForm
+  const [missingChoice, setMissingChoice] = useState(false);
+  const choose = (value) => {
+    setOutcome(value);
+    setMissingChoice(false);
+  };
   return (
     <TextForm
       label="Call notes"
       field="notes"
       buttonLabel="Record outcome"
       action={action}
+      check={() => {
+        setMissingChoice(!outcome);
+        return Boolean(outcome);
+      }}
       onSubmit={(notes) => action.run(() => api.recordP2POutcome(request._id, { outcome, notes }))}
     >
       <fieldset className="text-sm">
         <legend className="font-medium text-slate-700">Outcome of the peer-to-peer call</legend>
         <label className="mt-1 flex items-center gap-2">
-          <input type="radio" name="p2pOutcome" checked={outcome === 'overturned'} onChange={() => setOutcome('overturned')} />
+          <input type="radio" name="p2pOutcome" checked={outcome === 'overturned'} onChange={() => choose('overturned')} />
           Overturn: approve the request
         </label>
         <label className="flex items-center gap-2">
-          <input type="radio" name="p2pOutcome" checked={outcome === 'upheld'} onChange={() => setOutcome('upheld')} />
+          <input type="radio" name="p2pOutcome" checked={outcome === 'upheld'} onChange={() => choose('upheld')} />
           Uphold the denial
         </label>
+        {missingChoice && <ChoiceError>Choose the outcome of the call</ChoiceError>}
       </fieldset>
     </TextForm>
   );
