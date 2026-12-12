@@ -155,7 +155,7 @@ All 11 Code0 tasks are in [docs/code0-log.md](docs/code0-log.md), and every bug 
   must return `409`, not be overwritten.
 - **Checked:** its first version used Jest in a Vitest project and failed; it fixed that. I removed the guard the
   test protects and confirmed the test fails, then restored it and checked with `git diff`.
-- **Outcome:** a race-condition test that is known to catch the bug. The other four gaps were closed in Phase 5.
+- **Outcome:** a race-condition test that is known to catch the bug. The other four gaps were closed later.
 
 ### 3. Explain the Zod 4 urgency bug 
 
