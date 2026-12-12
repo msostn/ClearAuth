@@ -2,7 +2,7 @@
 
 Prior authorization (PA) and peer-to-peer (P2P) review for US Medicare Advantage and Medicaid plans as one tracked workflow shared by doctors, hospital admins, plan reviewers and patients.
 
-> Built for the Frigga Cloud Labs Software Developer Intern assessment. Simulation with fictional data only; not HIPAA compliant.
+> Simulation with fictional data only
 
 ## The problem
 
